@@ -1,0 +1,73 @@
+import { prisma, parseJson } from "@/lib/db";
+import type { ProjectPlan } from "@/lib/validation/plan";
+import type {
+  ProposalDoc,
+  SowDoc,
+  ContractDoc,
+  InvoiceDoc,
+} from "@/lib/validation/documents";
+import type { PipelineInput } from "@/lib/ai/types";
+
+export interface LoadedProject {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  businessName: string;
+  clientName: string;
+  requirements: string;
+  budgetAmount: number;
+  budgetCurrency: string;
+  budgetIsRange: boolean;
+  budgetMax: number | null;
+  startDate: string | null;
+  durationDays: number | null;
+  logo: string | null;
+  status: string;
+  plan: ProjectPlan | null;
+  proposal: ProposalDoc | null;
+  sow: SowDoc | null;
+  contract: ContractDoc | null;
+  invoice: InvoiceDoc | null;
+}
+
+export async function getProject(id: string): Promise<LoadedProject | null> {
+  const p = await prisma.project.findUnique({ where: { id } });
+  if (!p) return null;
+
+  return {
+    id: p.id,
+    createdAt: p.createdAt.toISOString(),
+    updatedAt: p.updatedAt.toISOString(),
+    businessName: p.businessName,
+    clientName: p.clientName,
+    requirements: p.requirements,
+    budgetAmount: p.budgetAmount,
+    budgetCurrency: p.budgetCurrency,
+    budgetIsRange: p.budgetIsRange,
+    budgetMax: p.budgetMax,
+    startDate: p.startDate ? p.startDate.toISOString() : null,
+    durationDays: p.durationDays,
+    logo: p.logo,
+    status: p.status,
+    plan: parseJson<ProjectPlan>(p.plan),
+    proposal: parseJson<ProposalDoc>(p.proposal),
+    sow: parseJson<SowDoc>(p.sow),
+    contract: parseJson<ContractDoc>(p.contract),
+    invoice: parseJson<InvoiceDoc>(p.invoice),
+  };
+}
+
+// Rebuild the pipeline input from a stored project (for per-document regen).
+export function toPipelineInput(project: LoadedProject): PipelineInput {
+  return {
+    businessName: project.businessName,
+    clientName: project.clientName,
+    requirements: project.requirements,
+    budgetCurrency: project.budgetCurrency,
+    budgetIsRange: project.budgetIsRange,
+    budgetAmount: project.budgetAmount,
+    budgetMax: project.budgetMax ?? undefined,
+    startDate: (project.startDate ?? new Date().toISOString()).slice(0, 10),
+    durationDays: project.durationDays ?? 30,
+  };
+}

@@ -1,0 +1,49 @@
+// Prisma schema for the AI Proposal Generator.
+//
+// Dev uses SQLite for zero-setup local development. The model is kept portable
+// to Postgres: to switch, set `provider = "postgresql"`, point DATABASE_URL at
+// Postgres, and (optionally) change the JSON-bearing columns below from String
+// to the native `Json` type. We store JSON as String here because the SQLite
+// connector does not support Prisma's native `Json` scalar — the app layer
+// (lib/db.ts) handles (de)serialization so call sites work with real objects.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // --- Future-ready (v1 is single-user; auth is out of scope) ---------------
+  // userId String?
+
+  // --- Inputs ---------------------------------------------------------------
+  businessName   String
+  clientName     String
+  requirements   String
+  budgetAmount   Float
+  budgetCurrency String  @default("USD")
+  budgetIsRange  Boolean @default(false)
+  budgetMax      Float?
+  startDate      DateTime?
+  durationDays   Int?
+  logo           String? // base64 data URL or remote URL (optional)
+
+  // --- Canonical generated plan (JSON-as-string) — single source of truth ---
+  plan String?
+
+  // --- Generated documents (JSON-as-string, independently editable) ---------
+  proposal String?
+  sow      String?
+  contract String?
+  invoice  String?
+
+  status String @default("draft") // draft | generated | finalized
+}
