@@ -2,14 +2,20 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
 import { BriefForm } from "@/components/BriefForm";
+import { AppHeader } from "@/components/AppHeader";
+import { syncClerkToDb } from "@/lib/auth";
 
 export const metadata = {
   title: "New proposal — Proposal Generator",
 };
 
-export default function NewProposalPage() {
+export default async function NewProposalPage() {
+  await syncClerkToDb();
+
   return (
-    <main className="mx-auto max-w-3xl px-6 pb-24">
+    <>
+      <AppHeader />
+      <main className="mx-auto max-w-3xl px-6 pb-24">
       <header className="flex items-center justify-between border-b py-5">
         <Link
           href="/"
@@ -34,6 +40,7 @@ export default function NewProposalPage() {
       </div>
 
       <BriefForm />
-    </main>
+      </main>
+    </>
   );
 }
