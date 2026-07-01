@@ -1,23 +1,25 @@
 import OpenAI from "openai";
 
+import { env } from "@/lib/env";
+
 let cached: OpenAI | null = null;
 
 function usingCompatEndpoint(): boolean {
-  return Boolean(process.env.OPENAI_BASE_URL);
+  return Boolean(env.OPENAI_BASE_URL);
 }
 
 export function getOpenAI(): OpenAI {
-  if (!process.env.OPENAI_API_KEY) {
+  if (!env.OPENAI_API_KEY) {
     throw new Error(
       "OPENAI_API_KEY is not set. Add it to your .env file to generate documents."
     );
   }
   if (!cached) {
     cached = new OpenAI({
-      apiKey: process.env.OPENAI_API_KEY,
+      apiKey: env.OPENAI_API_KEY,
       // Optional: point at an OpenAI-compatible endpoint (e.g. Google Gemini's
       // https://generativelanguage.googleapis.com/v1beta/openai/). Unset = OpenAI.
-      baseURL: process.env.OPENAI_BASE_URL || undefined,
+      baseURL: env.OPENAI_BASE_URL || undefined,
       // We do our own 429-aware backoff below.
       maxRetries: 0,
     });
@@ -26,7 +28,7 @@ export function getOpenAI(): OpenAI {
 }
 
 export function getModel(): string {
-  return process.env.OPENAI_MODEL || "gpt-4o";
+  return env.OPENAI_MODEL || "gpt-4o";
 }
 
 // Remove any stray markdown code fences a model may wrap JSON in.
