@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { prisma, stringifyJson } from "@/lib/db";
+import * as Sentry from "@sentry/nextjs";
+
+import { prisma, toJson } from "@/lib/db";
+import { requireAuth } from "@/lib/guard";
 import { briefSchema, resolveTimeline } from "@/lib/validation/brief";
 import { runPipeline } from "@/lib/ai/pipeline";
 import type { PipelineInput } from "@/lib/ai/types";
@@ -9,6 +12,10 @@ import type { PipelineInput } from "@/lib/ai/types";
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
+  const guard = await requireAuth();
+  if (!guard.ok) return guard.response;
+  const { orgId } = guard;
+
   let body: unknown;
   try {
     body = await req.json();
@@ -48,8 +55,17 @@ export async function POST(req: Request) {
   try {
     const result = await runPipeline(input);
 
+    // Ensure the org mirror row exists so the Project FK is satisfiable even if
+    // a page-load sync hasn't run yet (e.g. right after creating the org).
+    await prisma.organization.upsert({
+      where: { id: orgId },
+      create: { id: orgId },
+      update: {},
+    });
+
     const project = await prisma.project.create({
       data: {
+        organizationId: orgId,
         businessName: brief.businessName,
         clientName: brief.clientName,
         requirements: brief.requirements,
@@ -60,11 +76,11 @@ export async function POST(req: Request) {
         startDate,
         durationDays,
         logo: brief.logo ?? null,
-        plan: stringifyJson(result.plan),
-        proposal: stringifyJson(result.proposal),
-        sow: stringifyJson(result.sow),
-        contract: stringifyJson(result.contract),
-        invoice: stringifyJson(result.invoice),
+        plan: toJson(result.plan),
+        proposal: toJson(result.proposal),
+        sow: toJson(result.sow),
+        contract: toJson(result.contract),
+        invoice: toJson(result.invoice),
         status: "generated",
       },
       select: { id: true },
@@ -73,6 +89,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ id: project.id });
   } catch (err) {
     console.error("[generate] pipeline failed:", err);
+    Sentry.captureException(err);
     const message =
       err instanceof Error ? err.message : "Generation failed unexpectedly.";
     return NextResponse.json({ error: message }, { status: 500 });

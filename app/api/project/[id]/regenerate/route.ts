@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { prisma, stringifyJson } from "@/lib/db";
+import * as Sentry from "@sentry/nextjs";
+
+import { prisma, toJson } from "@/lib/db";
 import { getProject, toPipelineInput } from "@/lib/project";
+import { requireProjectAccess } from "@/lib/guard";
 import { DOC_TYPES } from "@/lib/constants";
 import {
   generateProposal,
@@ -19,6 +22,9 @@ export async function POST(
   req: Request,
   { params }: { params: { id: string } }
 ) {
+  const guard = await requireProjectAccess(params.id);
+  if (!guard.ok) return guard.response;
+
   const project = await getProject(params.id);
   if (!project) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
@@ -64,12 +70,13 @@ export async function POST(
 
     await prisma.project.update({
       where: { id: params.id },
-      data: { [doc]: stringifyJson(content) },
+      data: { [doc]: toJson(content) },
     });
 
     return NextResponse.json({ content });
   } catch (err) {
     console.error("[regenerate] failed:", err);
+    Sentry.captureException(err);
     const message =
       err instanceof Error ? err.message : "Regeneration failed.";
     return NextResponse.json({ error: message }, { status: 500 });

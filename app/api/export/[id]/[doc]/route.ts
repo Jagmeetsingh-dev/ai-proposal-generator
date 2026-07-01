@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
+import * as Sentry from "@sentry/nextjs";
+
 import { getProject } from "@/lib/project";
+import { requireProjectAccess } from "@/lib/guard";
 import { renderDocPdf, renderAllPdf } from "@/lib/pdf/render";
 import { DOC_TYPES, DOC_LABELS, type DocType } from "@/lib/constants";
 
@@ -22,6 +25,9 @@ export async function GET(
   _req: Request,
   { params }: { params: { id: string; doc: string } }
 ) {
+  const guard = await requireProjectAccess(params.id);
+  if (!guard.ok) return guard.response;
+
   const project = await getProject(params.id);
   if (!project) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
@@ -56,6 +62,7 @@ export async function GET(
     });
   } catch (err) {
     console.error("[export] failed:", err);
+    Sentry.captureException(err);
     return NextResponse.json(
       { error: "Failed to render PDF." },
       { status: 500 }

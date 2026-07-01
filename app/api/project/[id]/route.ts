@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { prisma, stringifyJson } from "@/lib/db";
+import { prisma, toJson } from "@/lib/db";
 import { getProject } from "@/lib/project";
+import { requireProjectAccess } from "@/lib/guard";
 import {
   proposalDocSchema,
   sowDocSchema,
@@ -16,6 +17,9 @@ export async function GET(
   _req: Request,
   { params }: { params: { id: string } }
 ) {
+  const guard = await requireProjectAccess(params.id);
+  if (!guard.ok) return guard.response;
+
   const project = await getProject(params.id);
   if (!project) {
     return NextResponse.json({ error: "Not found." }, { status: 404 });
@@ -44,13 +48,8 @@ export async function PATCH(
   req: Request,
   { params }: { params: { id: string } }
 ) {
-  const existing = await prisma.project.findUnique({
-    where: { id: params.id },
-    select: { id: true },
-  });
-  if (!existing) {
-    return NextResponse.json({ error: "Not found." }, { status: 404 });
-  }
+  const guard = await requireProjectAccess(params.id);
+  if (!guard.ok) return guard.response;
 
   let body: unknown;
   try {
@@ -105,7 +104,7 @@ export async function PATCH(
 
   await prisma.project.update({
     where: { id: params.id },
-    data: { [doc]: stringifyJson(toStore) },
+    data: { [doc]: toJson(toStore) },
   });
 
   return NextResponse.json({ ok: true });
