@@ -1,19 +1,18 @@
 // Prisma schema for the AI Proposal Generator.
 //
-// Dev uses SQLite for zero-setup local development. The model is kept portable
-// to Postgres: to switch, set `provider = "postgresql"`, point DATABASE_URL at
-// Postgres, and (optionally) change the JSON-bearing columns below from String
-// to the native `Json` type. We store JSON as String here because the SQLite
-// connector does not support Prisma's native `Json` scalar — the app layer
-// (lib/db.ts) handles (de)serialization so call sites work with real objects.
+// Datastore is managed Postgres (Neon). DATABASE_URL is the pooled connection
+// used by the app at runtime; DIRECT_URL is the direct connection used by
+// Prisma for migrations. The document columns use Prisma's native `Json` type,
+// so call sites work with real objects directly (no manual (de)serialization).
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Project {
@@ -21,29 +20,74 @@ model Project {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  // --- Future-ready (v1 is single-user; auth is out of scope) ---------------
-  // userId String?
+  // --- Ownership (tenant) ---------------------------------------------------
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
 
   // --- Inputs ---------------------------------------------------------------
   businessName   String
   clientName     String
   requirements   String
   budgetAmount   Float
-  budgetCurrency String  @default("USD")
-  budgetIsRange  Boolean @default(false)
+  budgetCurrency String   @default("USD")
+  budgetIsRange  Boolean  @default(false)
   budgetMax      Float?
   startDate      DateTime?
   durationDays   Int?
-  logo           String? // base64 data URL or remote URL (optional)
+  logo           String? // base64 data URL or remote URL (moves to object storage later)
 
-  // --- Canonical generated plan (JSON-as-string) — single source of truth ---
-  plan String?
+  // --- Canonical generated plan (native JSON) — single source of truth ------
+  plan Json?
 
-  // --- Generated documents (JSON-as-string, independently editable) ---------
-  proposal String?
-  sow      String?
-  contract String?
-  invoice  String?
+  // --- Generated documents (native JSON, independently editable) ------------
+  proposal Json?
+  sow      Json?
+  contract Json?
+  invoice  Json?
 
   status String @default("draft") // draft | generated | finalized
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([organizationId])
+  @@index([organizationId, status])
+  @@index([organizationId, createdAt])
+}
+
+// --- Identity mirror (Clerk is the source of truth) -------------------------
+// These tables cache Clerk IDs + minimal metadata so local data can FK to orgs
+// and be queried without a round-trip to Clerk. Populated by lib/auth.ts.
+model User {
+  id        String   @id // Clerk user id
+  email     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+}
+
+model Organization {
+  id        String   @id // Clerk organization id
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+  projects    Project[]
+}
+
+model Membership {
+  id             String   @id @default(cuid())
+  userId         String
+  organizationId String
+  role           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+  @@index([userId])
 }
