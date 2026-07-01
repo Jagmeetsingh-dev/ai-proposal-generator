@@ -24,10 +24,13 @@ The core design rule: **one canonical structured plan, four derived documents.**
 
 - **Next.js 14** (App Router) + **TypeScript**
 - **Tailwind CSS** + shadcn-style UI primitives
-- **Prisma** ORM — SQLite for dev (zero setup), portable to Postgres
+- **Prisma** ORM — managed **Postgres** (Neon)
+- **Clerk** for authentication + organizations (multi-tenancy)
 - **OpenAI** API (`openai` SDK) for all generation — server-side only
+  (also works with any OpenAI-compatible endpoint, e.g. Gemini)
 - **@react-pdf/renderer** for PDF export
-- **Zod** for validating structured model output and API payloads
+- **Zod** for validating structured model output, API payloads, and env
+- **Sentry** for error tracking (no-op without a DSN)
 - **react-hook-form** for the input form
 
 ## Setup
@@ -38,12 +41,14 @@ Requires Node 18.18+ (built and tested on Node 24).
 # 1. Install dependencies (also generates the Prisma client)
 npm install
 
-# 2. Create your env file and add your OpenAI key
+# 2. Create your env file and fill in the required values
 cp .env.example .env
-#    then edit .env and set OPENAI_API_KEY=sk-...
+#    Postgres (DATABASE_URL + DIRECT_URL), an OpenAI-compatible key
+#    (OPENAI_API_KEY), and Clerk keys (NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+#    CLERK_SECRET_KEY). See the table below.
 
-# 3. Create the local SQLite database
-npm run db:push
+# 3. Apply database migrations
+npx prisma migrate deploy
 
 # 4. Run the dev server
 npm run dev
@@ -55,23 +60,25 @@ calls).
 
 ### Environment variables
 
-| Variable         | Required | Default          | Notes                                   |
-| ---------------- | -------- | ---------------- | --------------------------------------- |
-| `OPENAI_API_KEY` | yes      | —                | Server-side only. Never exposed to the client. |
-| `OPENAI_MODEL`   | no       | `gpt-4o`         | Any chat model that supports JSON mode. |
-| `DATABASE_URL`   | yes      | `file:./dev.db`  | SQLite by default.                      |
+| Variable                            | Required | Notes                                                      |
+| ----------------------------------- | -------- | ---------------------------------------------------------- |
+| `DATABASE_URL`                      | yes      | Postgres **pooled** connection string (Neon).              |
+| `DIRECT_URL`                        | yes      | Postgres **direct** connection; used by Prisma migrations. |
+| `OPENAI_API_KEY`                    | yes      | Server-side only. Holds an OpenAI **or** Gemini key.       |
+| `OPENAI_MODEL`                      | no       | Any chat model with JSON mode (default `gpt-4o`).          |
+| `OPENAI_BASE_URL`                   | no       | Point at an OpenAI-compatible endpoint (e.g. Gemini).      |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | yes      | Clerk auth (publishable key).                              |
+| `CLERK_SECRET_KEY`                  | yes      | Clerk auth (secret key).                                   |
+| `SENTRY_DSN`                        | no       | Server/edge error tracking; no-op if unset.                |
 
-## Switching to Postgres
+## Database & migrations
 
-The schema is kept Postgres-portable. To switch:
-
-1. In `prisma/schema.prisma`, set `provider = "postgresql"`.
-2. Set `DATABASE_URL` to your Postgres connection string.
-3. (Optional) Change the JSON-bearing columns (`plan`, `proposal`, `sow`,
-   `contract`, `invoice`) from `String` to the native `Json` type. The app layer
-   in `lib/db.ts` handles (de)serialization; if you switch to native `Json`,
-   remove the `stringifyJson`/`parseJson` calls at the call sites.
-4. Run `npm run db:push` (or set up migrations with `prisma migrate`).
+The app uses managed **Postgres** (Neon). `DATABASE_URL` is the pooled
+connection used at runtime; `DIRECT_URL` is the direct connection Prisma uses
+for migrations. The document columns (`plan`, `proposal`, `sow`, `contract`,
+`invoice`) are native `Json` (JSONB). Apply migrations with
+`npx prisma migrate deploy` (production) or `npx prisma migrate dev` (locally,
+when changing the schema).
 
 ## Project structure
 
@@ -114,10 +121,17 @@ components/
   and in the exported PDF.
 - All model calls are **server-side**; the API key is never sent to the browser.
 
-## Out of scope (v1)
+## Auth & multi-tenancy
 
-Auth / multi-user accounts, saved templates/branding profiles, payment
-collection, e-signature, multi-currency conversion, and team sharing. The data
-model leaves room for a `userId` (commented in `prisma/schema.prisma`) so
-multi-user can be added later.
+Authentication and multi-tenant **organizations** are provided by **Clerk**.
+Every signed-in user belongs to an organization, and all project data is scoped
+to the caller's active organization — a project from another org reads as "not
+found" (see `lib/guard.ts`, `lib/auth.ts`, `lib/project.ts`). The landing page
+is public; everything else requires sign-in.
+
+## Out of scope (for now)
+
+Saved templates/branding profiles, payment collection, e-signature,
+multi-currency conversion, background/async generation, and team roles beyond
+Clerk's defaults.
 ```
