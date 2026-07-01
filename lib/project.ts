@@ -1,4 +1,5 @@
-import { prisma, parseJson } from "@/lib/db";
+import { prisma, asJson } from "@/lib/db";
+import { getAuthContext } from "@/lib/auth";
 import type { ProjectPlan } from "@/lib/validation/plan";
 import type {
   ProposalDoc,
@@ -31,7 +32,11 @@ export interface LoadedProject {
 }
 
 export async function getProject(id: string): Promise<LoadedProject | null> {
-  const p = await prisma.project.findUnique({ where: { id } });
+  // Tenant scope: a project outside the caller's org reads as "not found".
+  const { orgId } = await getAuthContext();
+  const p = await prisma.project.findFirst({
+    where: { id, organizationId: orgId },
+  });
   if (!p) return null;
 
   return {
@@ -49,11 +54,11 @@ export async function getProject(id: string): Promise<LoadedProject | null> {
     durationDays: p.durationDays,
     logo: p.logo,
     status: p.status,
-    plan: parseJson<ProjectPlan>(p.plan),
-    proposal: parseJson<ProposalDoc>(p.proposal),
-    sow: parseJson<SowDoc>(p.sow),
-    contract: parseJson<ContractDoc>(p.contract),
-    invoice: parseJson<InvoiceDoc>(p.invoice),
+    plan: asJson<ProjectPlan>(p.plan),
+    proposal: asJson<ProposalDoc>(p.proposal),
+    sow: asJson<SowDoc>(p.sow),
+    contract: asJson<ContractDoc>(p.contract),
+    invoice: asJson<InvoiceDoc>(p.invoice),
   };
 }
 
