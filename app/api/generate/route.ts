@@ -12,7 +12,7 @@ import type { PipelineInput } from "@/lib/ai/types";
 export const maxDuration = 120;
 
 export async function POST(req: Request) {
-  const guard = await requireAuth();
+  const guard = await requireAuth("project:create");
   if (!guard.ok) return guard.response;
   const { orgId } = guard;
 

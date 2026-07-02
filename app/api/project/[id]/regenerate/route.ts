@@ -22,7 +22,7 @@ export async function POST(
   req: Request,
   { params }: { params: { id: string } }
 ) {
-  const guard = await requireProjectAccess(params.id);
+  const guard = await requireProjectAccess(params.id, "project:edit");
   if (!guard.ok) return guard.response;
 
   const project = await getProject(params.id);

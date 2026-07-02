@@ -2,57 +2,55 @@ import { NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 
 import { prisma } from "@/lib/db";
+import { roleCan, type Permission } from "@/lib/permissions";
 
 /**
  * Shared authorization guard for API route handlers.
  *
- *   - Unauthenticated / no active org  -> 401
- *   - Authenticated but the target project is outside the caller's org -> 404
- *     (404 rather than 403 so project ids can't be enumerated).
+ *   - Unauthenticated / no active org          -> 401
+ *   - Target project outside the caller's org  -> 404 (so ids can't be enumerated)
+ *   - In the org but lacking the permission     -> 403 (a genuine authz failure)
  *
- * Error bodies keep the existing `{ error: string }` shape the client already
- * parses (BriefForm / ProjectWorkspace read `payload.error` as a string). The
- * `{ error: { code, message } }` envelope was intentionally deferred to avoid a
- * risky client-side ripple.
+ * Roles/permissions come from Clerk's LIVE session (auth().orgRole), so a role
+ * change in Clerk takes effect on the very next request — no reload, no reliance
+ * on the eventually-consistent Membership mirror.
+ *
+ * Error bodies keep the existing `{ error: string }` shape the client parses.
  */
 
 type Ok = { ok: true; userId: string; orgId: string };
 type Fail = { ok: false; response: NextResponse };
 export type GuardResult = Ok | Fail;
 
-function unauthorized(): Fail {
-  return {
-    ok: false,
-    response: NextResponse.json({ error: "Unauthorized." }, { status: 401 }),
-  };
+function fail(error: string, status: number): Fail {
+  return { ok: false, response: NextResponse.json({ error }, { status }) };
 }
 
-function notFound(): Fail {
-  return {
-    ok: false,
-    response: NextResponse.json({ error: "Not found." }, { status: 404 }),
-  };
-}
-
-// Authenticated caller with an active organization, or a 401.
-export async function requireAuth(): Promise<GuardResult> {
-  const { userId, orgId } = await auth();
-  if (!userId || !orgId) return unauthorized();
+// Authenticated caller with an active org (and, if given, the permission), or 401/403.
+export async function requireAuth(permission?: Permission): Promise<GuardResult> {
+  const { userId, orgId, orgRole } = await auth();
+  if (!userId || !orgId) return fail("Unauthorized.", 401);
+  if (permission && !roleCan(orgRole, permission)) return fail("Forbidden.", 403);
   return { ok: true, userId, orgId };
 }
 
-// Authenticated caller that owns `projectId` (same org), or 401 / 404.
+// Authenticated caller that owns `projectId` (same org) with the permission,
+// or 401 / 404 / 403. Ownership (404) is checked before the permission (403) so a
+// cross-org id can never be distinguished from a permission failure.
 export async function requireProjectAccess(
-  projectId: string
+  projectId: string,
+  permission?: Permission
 ): Promise<GuardResult> {
-  const authed = await requireAuth();
-  if (!authed.ok) return authed;
+  const { userId, orgId, orgRole } = await auth();
+  if (!userId || !orgId) return fail("Unauthorized.", 401);
 
   const owned = await prisma.project.findFirst({
-    where: { id: projectId, organizationId: authed.orgId },
+    where: { id: projectId, organizationId: orgId },
     select: { id: true },
   });
-  if (!owned) return notFound();
+  if (!owned) return fail("Not found.", 404);
 
-  return { ok: true, userId: authed.userId, orgId: authed.orgId };
+  if (permission && !roleCan(orgRole, permission)) return fail("Forbidden.", 403);
+
+  return { ok: true, userId, orgId };
 }

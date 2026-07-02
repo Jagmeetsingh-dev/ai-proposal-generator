@@ -25,7 +25,7 @@ export async function GET(
   _req: Request,
   { params }: { params: { id: string; doc: string } }
 ) {
-  const guard = await requireProjectAccess(params.id);
+  const guard = await requireProjectAccess(params.id, "project:read");
   if (!guard.ok) return guard.response;
 
   const project = await getProject(params.id);
