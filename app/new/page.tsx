@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { auth } from "@clerk/nextjs/server";
 
 import { BriefForm } from "@/components/BriefForm";
 import { AppHeader } from "@/components/AppHeader";
 import { syncClerkToDb } from "@/lib/auth";
+import { roleCan } from "@/lib/permissions";
 
 export const metadata = {
   title: "New proposal — Proposal Generator",
@@ -11,6 +13,8 @@ export const metadata = {
 
 export default async function NewProposalPage() {
   await syncClerkToDb();
+  const { orgRole } = await auth();
+  const canCreate = roleCan(orgRole, "project:create");
 
   return (
     <>
@@ -39,7 +43,14 @@ export default async function NewProposalPage() {
         </p>
       </div>
 
-      <BriefForm />
+        {canCreate ? (
+          <BriefForm />
+        ) : (
+          <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+            You have read-only access in this organization, so you can&apos;t
+            create new proposals. Ask an admin to change your role.
+          </p>
+        )}
       </main>
     </>
   );

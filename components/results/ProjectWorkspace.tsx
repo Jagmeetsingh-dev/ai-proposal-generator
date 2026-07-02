@@ -35,7 +35,13 @@ interface Docs {
   invoice: InvoiceDoc | null;
 }
 
-export function ProjectWorkspace({ project }: { project: LoadedProject }) {
+export function ProjectWorkspace({
+  project,
+  canEdit = true,
+}: {
+  project: LoadedProject;
+  canEdit?: boolean;
+}) {
   const [docs, setDocs] = React.useState<Docs>({
     proposal: project.proposal,
     sow: project.sow,
@@ -153,9 +159,14 @@ export function ProjectWorkspace({ project }: { project: LoadedProject }) {
             </Badge>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="sm" onClick={toggleFinalized}>
-              {status === "finalized" ? "Reopen" : "Mark finalized"}
-            </Button>
+            {!canEdit && (
+              <span className="text-xs text-muted-foreground">Read-only</span>
+            )}
+            {canEdit && (
+              <Button variant="outline" size="sm" onClick={toggleFinalized}>
+                {status === "finalized" ? "Reopen" : "Mark finalized"}
+              </Button>
+            )}
             <a href={`/api/export/${project.id}/all`} target="_blank" rel="noreferrer">
               <Button variant="outline" size="sm">
                 <Download className="h-4 w-4" /> Export all
@@ -187,19 +198,21 @@ export function ProjectWorkspace({ project }: { project: LoadedProject }) {
           {DOC_TYPES.map((t) => (
             <TabsContent key={t} value={t}>
               <div className="mb-4 flex items-center justify-end gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => regenerate(t)}
-                  disabled={regenerating !== null}
-                >
-                  {regenerating === t ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="h-4 w-4" />
-                  )}
-                  Regenerate
-                </Button>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => regenerate(t)}
+                    disabled={regenerating !== null}
+                  >
+                    {regenerating === t ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4" />
+                    )}
+                    Regenerate
+                  </Button>
+                )}
                 <a
                   href={`/api/export/${project.id}/${t}`}
                   target="_blank"
@@ -215,14 +228,14 @@ export function ProjectWorkspace({ project }: { project: LoadedProject }) {
                 type={t}
                 docs={docs}
                 project={project}
-                update={update}
+                update={canEdit ? update : () => {}}
               />
             </TabsContent>
           ))}
         </Tabs>
       </main>
 
-      {(anyDirty || savedAt) && (
+      {canEdit && (anyDirty || savedAt) && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
             <div className="text-sm text-muted-foreground">
