@@ -3,7 +3,6 @@ import { auth } from "@clerk/nextjs/server";
 
 import { getProject } from "@/lib/project";
 import { ProjectWorkspace } from "@/components/results/ProjectWorkspace";
-import { AppHeader } from "@/components/AppHeader";
 import { syncClerkToDb } from "@/lib/auth";
 import { roleCan } from "@/lib/permissions";
 
@@ -22,10 +21,5 @@ export default async function ProjectPage({
   const { orgRole } = await auth();
   const canEdit = roleCan(orgRole, "project:edit");
 
-  return (
-    <>
-      <AppHeader />
-      <ProjectWorkspace project={project} canEdit={canEdit} />
-    </>
-  );
+  return <ProjectWorkspace project={project} canEdit={canEdit} />;
 }

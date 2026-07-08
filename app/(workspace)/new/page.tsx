@@ -3,7 +3,6 @@ import { ArrowLeft } from "lucide-react";
 import { auth } from "@clerk/nextjs/server";
 
 import { BriefForm } from "@/components/BriefForm";
-import { AppHeader } from "@/components/AppHeader";
 import { syncClerkToDb } from "@/lib/auth";
 import { roleCan } from "@/lib/permissions";
 
@@ -18,11 +17,10 @@ export default async function NewProposalPage() {
 
   return (
     <>
-      <AppHeader />
       <main className="mx-auto max-w-3xl px-6 pb-24">
       <header className="flex items-center justify-between border-b py-5">
         <Link
-          href="/"
+          href="/dashboard"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-4 w-4" />
