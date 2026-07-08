@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Inter, Source_Serif_4 } from "next/font/google";
+import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const sans = Inter({
@@ -31,6 +32,7 @@ export default function RootLayout({
       <html lang="en" className={`${sans.variable} ${serif.variable}`}>
         <body className="min-h-screen bg-background font-sans antialiased">
           {children}
+          <Toaster />
         </body>
       </html>
     </ClerkProvider>
