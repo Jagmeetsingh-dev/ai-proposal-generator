@@ -39,13 +39,20 @@ model Project {
   // --- Canonical generated plan (native JSON) — single source of truth ------
   plan Json?
 
-  // --- Generated documents (native JSON, independently editable) ------------
+  // --- Legacy generated documents (frozen fallback) --------------------------
+  // Documents now live in the Document table; these columns are kept only so
+  // pre-migration projects keep reading until the backfill completes. They are
+  // never written for new projects and will be dropped after cutover.
   proposal Json?
   sow      Json?
   contract Json?
   invoice  Json?
 
-  status String @default("draft") // draft | generated | finalized
+  status String @default("draft") // draft | generating | generated | finalized
+
+  chats     Chat[]
+  documents Document[]
+  exports   Export[]
 
   @@index([status])
   @@index([createdAt])
@@ -72,8 +79,17 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  memberships Membership[]
-  projects    Project[]
+  memberships   Membership[]
+  projects      Project[]
+  chats         Chat[]
+  documents     Document[]
+  templates     Template[]
+  exports       Export[]
+  subscription  Subscription?
+  usageEvents   UsageEvent[]
+  attachments   Attachment[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
 }
 
 model Membership {
@@ -90,4 +106,222 @@ model Membership {
   @@unique([userId, organizationId])
   @@index([organizationId])
   @@index([userId])
+}
+
+// --- Workspace: conversations ------------------------------------------------
+model Chat {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  createdById    String // Clerk user id
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  title         String   @default("New chat")
+  status        String   @default("active") // active | archived
+  pinned        Boolean  @default(false)
+  favorite      Boolean  @default(false)
+  lastMessageAt DateTime @default(now())
+
+  messages Message[]
+
+  @@index([organizationId, lastMessageAt])
+  @@index([organizationId, status])
+  @@index([organizationId, pinned])
+}
+
+model Message {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  chatId String
+  chat   Chat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+
+  role    String // user | assistant | system
+  content String @db.Text
+  parts   Json? // AI SDK UIMessage parts (tool calls, data parts)
+
+  projectId  String? // links a generation turn to its project
+  tokenCount Int?
+
+  @@index([chatId, createdAt])
+}
+
+// --- Workspace: templates ----------------------------------------------------
+// organizationId null = system template (seeded); set = org custom template.
+model Template {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  key         String  @unique // e.g. "proposal", "nda"
+  name        String
+  description String
+  icon        String // lucide icon name
+  category    String
+  kind        String // pipeline (4-doc canonical) | single
+  status      String  @default("active") // active | coming_soon
+  sortOrder   Int     @default(0)
+  config      Json?
+
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, category])
+}
+
+// --- Workspace: documents ----------------------------------------------------
+// First-class row per generated document. Content keeps the existing shape:
+// { title, sections: [{id, heading, body}], ...plan-derived tables }.
+// Uniqueness of the 4 pipeline docTypes per project is enforced in
+// lib/documents.ts, not the DB (single-doc templates may repeat a type).
+model Document {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  docType     String // proposal | sow | contract | invoice | nda | quotation | ...
+  templateKey String?
+  title       String
+  content     Json
+
+  versions Version[]
+  exports  Export[]
+
+  @@index([projectId, docType])
+  @@index([organizationId, updatedAt])
+}
+
+model Version {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  content     Json
+  cause       String // generate | autosave | ai_action | manual | restore
+  createdById String
+  label       String?
+
+  @@index([documentId, createdAt])
+}
+
+model Export {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  documentId String?
+  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  format      String // pdf | docx | md | html | txt
+  scope       String // document | project | selection
+  fileName    String
+  createdById String
+
+  @@index([organizationId, createdAt])
+}
+
+// --- Monetization (architecture-ready; Stripe wired later) --------------------
+model Subscription {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organizationId String       @unique
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  planKey String @default("free") // free | pro | team
+  status  String @default("active")
+
+  stripeCustomerId     String? @unique
+  stripeSubscriptionId String? @unique
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  seats                Int?
+}
+
+model UsageEvent {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+
+  meter     String // generation | chat_message | ai_action | export
+  quantity  Int     @default(1)
+  projectId String?
+  metadata  Json?
+
+  @@index([organizationId, meter, createdAt])
+}
+
+// --- Architecture-ready stubs (tables now, features later) --------------------
+model Attachment {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  chatId     String?
+  messageId  String?
+  documentId String?
+  name       String
+  mimeType   String
+  sizeBytes  Int
+  storageKey String
+  status     String @default("pending") // pending | ready | failed
+
+  @@index([organizationId, createdAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  userId         String
+
+  type   String
+  title  String
+  body   String?
+  data   Json?
+  readAt DateTime?
+
+  @@index([organizationId, userId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  actorId        String
+
+  action     String // e.g. project.create, document.restore, export.create
+  entityType String
+  entityId   String
+  metadata   Json?
+
+  @@index([organizationId, createdAt])
 }
