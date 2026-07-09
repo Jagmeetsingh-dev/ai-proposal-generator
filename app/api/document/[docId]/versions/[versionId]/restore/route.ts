@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { prisma, toJson } from "@/lib/db";
 import { requireDocumentAccess } from "@/lib/guard";
+import { recordAudit } from "@/lib/audit";
 
 // Restore a version: the current content is snapshotted first (cause
 // "restore"), so a restore is itself always undoable.
@@ -45,6 +46,15 @@ export async function POST(
       },
     }),
   ]);
+
+  void recordAudit({
+    orgId: guard.orgId,
+    actorId: guard.userId,
+    action: "document.restore",
+    entityType: "document",
+    entityId: params.docId,
+    metadata: { versionId: params.versionId },
+  });
 
   return NextResponse.json({ content: version.content });
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { prisma } from "@/lib/db";
 import { requireChatAccess } from "@/lib/guard";
+import { recordAudit } from "@/lib/audit";
 import { toUIMessage } from "@/lib/chat/messages";
 
 export async function GET(
@@ -78,5 +79,12 @@ export async function DELETE(
   if (!guard.ok) return guard.response;
 
   await prisma.chat.delete({ where: { id: params.id } });
+  void recordAudit({
+    orgId: guard.orgId,
+    actorId: guard.userId,
+    action: "chat.delete",
+    entityType: "chat",
+    entityId: params.id,
+  });
   return NextResponse.json({ ok: true });
 }

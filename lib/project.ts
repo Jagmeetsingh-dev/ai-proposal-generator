@@ -2,6 +2,7 @@ import { prisma, asJson, toJson } from "@/lib/db";
 import { getAuthContext } from "@/lib/auth";
 import { getPipelineDocs } from "@/lib/documents";
 import { recordUsage } from "@/lib/billing/quota";
+import { recordAudit } from "@/lib/audit";
 import { runPipeline, type PipelineProgress } from "@/lib/ai/pipeline";
 import { resolveTimeline, type BriefInput } from "@/lib/validation/brief";
 import type { ProjectPlan } from "@/lib/validation/plan";
@@ -160,6 +161,13 @@ export async function createProjectFromBrief(
 
   await recordUsage(ctx.orgId, ctx.userId, "generation", 1, {
     projectId: project.id,
+  });
+  void recordAudit({
+    orgId: ctx.orgId,
+    actorId: ctx.userId,
+    action: "project.create",
+    entityType: "project",
+    entityId: project.id,
   });
 
   return { projectId: project.id, documents: project.documents };

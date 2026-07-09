@@ -7,6 +7,7 @@
 import { completeJson } from "@/lib/ai/client";
 import { prisma, toJson } from "@/lib/db";
 import { recordUsage } from "@/lib/billing/quota";
+import { recordAudit } from "@/lib/audit";
 import { SINGLE_TEMPLATES } from "@/lib/templates/registry";
 import {
   aiSectionsSchema,
@@ -158,6 +159,14 @@ export async function createSingleDocProject(
   await recordUsage(ctx.orgId, ctx.userId, "generation", 1, {
     projectId: project.id,
     templateKey: req.templateKey,
+  });
+  void recordAudit({
+    orgId: ctx.orgId,
+    actorId: ctx.userId,
+    action: "project.create",
+    entityType: "project",
+    entityId: project.id,
+    metadata: { templateKey: req.templateKey },
   });
 
   return { projectId: project.id, documentId: project.documents[0].id };
