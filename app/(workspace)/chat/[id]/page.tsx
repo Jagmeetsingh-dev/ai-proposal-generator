@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
-import { auth } from "@clerk/nextjs/server";
 
 import { prisma } from "@/lib/db";
-import { syncClerkToDb, getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireWorkspace } from "@/lib/auth";
 import { roleCan } from "@/lib/permissions";
 import { toUIMessage } from "@/lib/chat/messages";
 import { ChatView } from "@/components/chat/ChatView";
@@ -20,7 +19,6 @@ export default async function ChatPage({
   params: { id: string };
   searchParams: { prompt?: string };
 }) {
-  await syncClerkToDb();
   const { orgId } = await getAuthContext();
 
   // Tenant scope: a chat outside the caller's org reads as "not found".
@@ -38,7 +36,7 @@ export default async function ChatPage({
   });
   if (!chat) notFound();
 
-  const { orgRole } = await auth();
+  const { orgRole } = await requireWorkspace();
   const canChat = roleCan(orgRole, "chat:create");
 
   return (

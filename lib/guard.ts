@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
 
 import { prisma } from "@/lib/db";
+import { getSessionContext } from "@/lib/auth/session";
 import { roleCan, type Permission } from "@/lib/permissions";
 
 /**
@@ -11,9 +11,8 @@ import { roleCan, type Permission } from "@/lib/permissions";
  *   - Target project outside the caller's org  -> 404 (so ids can't be enumerated)
  *   - In the org but lacking the permission     -> 403 (a genuine authz failure)
  *
- * Roles/permissions come from Clerk's LIVE session (auth().orgRole), so a role
- * change in Clerk takes effect on the very next request — no reload, no reliance
- * on the eventually-consistent Membership mirror.
+ * Roles come LIVE from the Membership table via getSessionContext(), so a
+ * role change takes effect on the member's very next request.
  *
  * Error bodies keep the existing `{ error: string }` shape the client parses.
  */
@@ -28,8 +27,11 @@ function fail(error: string, status: number): Fail {
 
 // Authenticated caller with an active org (and, if given, the permission), or 401/403.
 export async function requireAuth(permission?: Permission): Promise<GuardResult> {
-  const { userId, orgId, orgRole } = await auth();
-  if (!userId || !orgId) return fail("Unauthorized.", 401);
+  const ctx = await getSessionContext();
+  if (!ctx || !ctx.orgId || !ctx.orgRole) return fail("Unauthorized.", 401);
+  const userId = ctx.userId;
+  const orgId = ctx.orgId;
+  const orgRole = ctx.orgRole;
   if (permission && !roleCan(orgRole, permission)) return fail("Forbidden.", 403);
   return { ok: true, userId, orgId };
 }
@@ -41,8 +43,11 @@ export async function requireChatAccess(
   chatId: string,
   permission?: Permission
 ): Promise<GuardResult> {
-  const { userId, orgId, orgRole } = await auth();
-  if (!userId || !orgId) return fail("Unauthorized.", 401);
+  const ctx = await getSessionContext();
+  if (!ctx || !ctx.orgId || !ctx.orgRole) return fail("Unauthorized.", 401);
+  const userId = ctx.userId;
+  const orgId = ctx.orgId;
+  const orgRole = ctx.orgRole;
 
   const owned = await prisma.chat.findFirst({
     where: { id: chatId, organizationId: orgId },
@@ -61,8 +66,11 @@ export async function requireDocumentAccess(
   documentId: string,
   permission?: Permission
 ): Promise<GuardResult> {
-  const { userId, orgId, orgRole } = await auth();
-  if (!userId || !orgId) return fail("Unauthorized.", 401);
+  const ctx = await getSessionContext();
+  if (!ctx || !ctx.orgId || !ctx.orgRole) return fail("Unauthorized.", 401);
+  const userId = ctx.userId;
+  const orgId = ctx.orgId;
+  const orgRole = ctx.orgRole;
 
   const owned = await prisma.document.findFirst({
     where: { id: documentId, organizationId: orgId },
@@ -82,8 +90,11 @@ export async function requireProjectAccess(
   projectId: string,
   permission?: Permission
 ): Promise<GuardResult> {
-  const { userId, orgId, orgRole } = await auth();
-  if (!userId || !orgId) return fail("Unauthorized.", 401);
+  const ctx = await getSessionContext();
+  if (!ctx || !ctx.orgId || !ctx.orgRole) return fail("Unauthorized.", 401);
+  const userId = ctx.userId;
+  const orgId = ctx.orgId;
+  const orgRole = ctx.orgRole;
 
   const owned = await prisma.project.findFirst({
     where: { id: projectId, organizationId: orgId },

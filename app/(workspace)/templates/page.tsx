@@ -1,5 +1,4 @@
 import { prisma } from "@/lib/db";
-import { syncClerkToDb } from "@/lib/auth";
 import { TemplateGallery } from "@/components/templates/TemplateGallery";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +8,6 @@ export const metadata = {
 };
 
 export default async function TemplatesPage() {
-  await syncClerkToDb();
 
   // System templates only for now; org custom templates come later.
   const templates = await prisma.template.findMany({

@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { auth } from "@clerk/nextjs/server";
 
 import { BriefForm } from "@/components/BriefForm";
-import { syncClerkToDb } from "@/lib/auth";
+import { requireWorkspace } from "@/lib/auth";
 import { roleCan } from "@/lib/permissions";
 
 export const metadata = {
@@ -11,8 +10,7 @@ export const metadata = {
 };
 
 export default async function NewProposalPage() {
-  await syncClerkToDb();
-  const { orgRole } = await auth();
+  const { orgRole } = await requireWorkspace();
   const canCreate = roleCan(orgRole, "project:create");
 
   return (

@@ -1,19 +1,37 @@
-import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse, type NextRequest } from "next/server";
 
-// Public pages: the marketing landing page + Clerk's sign-in / sign-up flows.
-const isPublicRoute = createRouteMatcher(["/", "/sign-in(.*)", "/sign-up(.*)"]);
+// Optimistic auth gate: the edge can't reach Postgres, so this only checks
+// that a session cookie EXISTS and redirects obviously-signed-out visitors.
+// Real validation happens server-side on every request — requireWorkspace()
+// for pages, lib/guard.ts for API routes.
+//
+// Never redirect away from public pages here (a stale cookie must not cause
+// loops); the sign-in page itself bounces already-authenticated users.
+const PUBLIC_PREFIXES = [
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+  "/verify-email",
+  "/invite",
+];
 
-// API routes enforce auth in-handler (lib/guard) so they can return proper
-// 401 / 404 JSON instead of an HTML redirect. clerkMiddleware still runs on
-// them (they're in the matcher), so the session is available to auth().
-const isApiRoute = createRouteMatcher(["/api/(.*)"]);
+export function middleware(req: NextRequest) {
+  const { pathname } = req.nextUrl;
 
-export default clerkMiddleware(async (auth, req) => {
-  if (isApiRoute(req)) return;
-  if (!isPublicRoute(req)) {
-    await auth.protect();
+  if (pathname === "/") return NextResponse.next();
+  if (pathname.startsWith("/api/")) return NextResponse.next(); // self-guarding
+  if (PUBLIC_PREFIXES.some((p) => pathname.startsWith(p))) {
+    return NextResponse.next();
   }
-});
+
+  if (!req.cookies.get("session")?.value) {
+    const signIn = new URL("/sign-in", req.url);
+    signIn.searchParams.set("redirect", pathname);
+    return NextResponse.redirect(signIn);
+  }
+  return NextResponse.next();
+}
 
 export const config = {
   matcher: [

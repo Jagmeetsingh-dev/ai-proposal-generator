@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-// Mock Clerk's server auth() and the Prisma client. Mocking @/lib/db also keeps
+// Mock the session context and the Prisma client. Mocking @/lib/db also keeps
 // its transitive imports (lib/env + "server-only") from running under Node.
-const { authMock, findFirstMock, chatFindFirstMock } = vi.hoisted(() => ({
-  authMock: vi.fn(),
+const { sessionMock, findFirstMock, chatFindFirstMock } = vi.hoisted(() => ({
+  sessionMock: vi.fn(),
   findFirstMock: vi.fn(),
   chatFindFirstMock: vi.fn(),
 }));
 
-vi.mock("@clerk/nextjs/server", () => ({ auth: authMock }));
+vi.mock("@/lib/auth/session", () => ({ getSessionContext: sessionMock }));
 vi.mock("@/lib/db", () => ({
   prisma: {
     project: { findFirst: findFirstMock },
@@ -27,11 +27,22 @@ function setAuth(a: {
   orgId: string | null;
   orgRole?: string | null;
 }) {
-  authMock.mockResolvedValue(a);
+  sessionMock.mockResolvedValue(
+    a.userId
+      ? {
+          sessionId: "s1",
+          userId: a.userId,
+          orgId: a.orgId,
+          orgRole: a.orgRole ?? null,
+          email: null,
+          name: null,
+        }
+      : null
+  );
 }
 
 beforeEach(() => {
-  authMock.mockReset();
+  sessionMock.mockReset();
   findFirstMock.mockReset();
   chatFindFirstMock.mockReset();
 });

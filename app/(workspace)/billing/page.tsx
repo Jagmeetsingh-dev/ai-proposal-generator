@@ -1,8 +1,7 @@
-import { auth } from "@clerk/nextjs/server";
 import { Check, Lock } from "lucide-react";
 
 import { prisma } from "@/lib/db";
-import { syncClerkToDb, getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireWorkspace } from "@/lib/auth";
 import { roleCan } from "@/lib/permissions";
 import { PLANS, planFor } from "@/lib/billing/plans";
 import { Badge } from "@/components/ui/badge";
@@ -28,9 +27,8 @@ function limitLine(value: number | null, label: string): string {
 }
 
 export default async function BillingPage() {
-  await syncClerkToDb();
   const { orgId } = await getAuthContext();
-  const { orgRole } = await auth();
+  const { orgRole } = await requireWorkspace();
 
   if (!roleCan(orgRole, "billing:view")) {
     return (

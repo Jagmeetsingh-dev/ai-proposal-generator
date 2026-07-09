@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import {
   BarChart3,
   CreditCard,
@@ -29,6 +28,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { RecentChats } from "@/components/shell/RecentChats";
+import { OrgSwitcher } from "@/components/shell/OrgSwitcher";
+import { UserMenu } from "@/components/shell/UserMenu";
+import type { WorkspaceIdentity } from "@/components/shell/WorkspaceShell";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -37,6 +39,7 @@ interface SidebarProps {
   onOpenSearch: () => void;
   /* Called after any nav link is clicked (mobile drawer closes itself) */
   onNavigate?: () => void;
+  identity: WorkspaceIdentity;
 }
 
 interface NavItem {
@@ -62,6 +65,7 @@ export function Sidebar({
   onToggleCollapsed,
   onOpenSearch,
   onNavigate,
+  identity,
 }: SidebarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -205,13 +209,12 @@ export function Sidebar({
           )}
         >
           {!collapsed && (
-            <OrganizationSwitcher
-              hidePersonal
-              afterCreateOrganizationUrl="/dashboard"
-              afterSelectOrganizationUrl="/dashboard"
+            <OrgSwitcher
+              orgs={identity.orgs}
+              activeOrgId={identity.activeOrgId}
             />
           )}
-          <UserButton afterSignOutUrl="/" />
+          <UserMenu email={identity.email} name={identity.name} />
         </div>
       </div>
     </div>

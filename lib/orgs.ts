@@ -131,6 +131,66 @@ export async function acceptInvitation(
   };
 }
 
+// Accept by invitation id — for invitations surfaced in-app (onboarding).
+// Authorization: the signed-in user's email must match the invited email;
+// that is the same proof the emailed token provides.
+export async function acceptInvitationById(
+  userId: string,
+  userEmail: string | null,
+  invitationId: string
+): Promise<AcceptInvitationResult> {
+  const invitation = await prisma.invitation.findUnique({
+    where: { id: invitationId },
+    select: {
+      email: true,
+      role: true,
+      organizationId: true,
+      expiresAt: true,
+      acceptedAt: true,
+    },
+  });
+  if (
+    !invitation ||
+    invitation.acceptedAt ||
+    invitation.expiresAt <= new Date()
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+  if (
+    !userEmail ||
+    invitation.email.toLowerCase() !== userEmail.toLowerCase()
+  ) {
+    return { ok: false, reason: "email_mismatch" };
+  }
+
+  const claimed = await prisma.invitation.updateMany({
+    where: { id: invitationId, acceptedAt: null, expiresAt: { gt: new Date() } },
+    data: { acceptedAt: new Date() },
+  });
+  if (claimed.count !== 1) return { ok: false, reason: "invalid" };
+
+  await prisma.membership.upsert({
+    where: {
+      userId_organizationId: {
+        userId,
+        organizationId: invitation.organizationId,
+      },
+    },
+    create: {
+      userId,
+      organizationId: invitation.organizationId,
+      role: invitation.role,
+    },
+    update: {},
+  });
+
+  return {
+    ok: true,
+    organizationId: invitation.organizationId,
+    role: invitation.role,
+  };
+}
+
 // An org must always keep at least one admin.
 export async function isLastAdmin(
   organizationId: string,

@@ -1,5 +1,4 @@
 import { DashboardList } from "@/components/DashboardList";
-import { syncClerkToDb } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +7,6 @@ export const metadata = {
 };
 
 export default async function DashboardPage() {
-  await syncClerkToDb();
 
   return (
     <>

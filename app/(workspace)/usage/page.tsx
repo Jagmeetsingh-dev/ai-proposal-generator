@@ -2,7 +2,7 @@ import { formatDistanceToNow } from "date-fns";
 import { BarChart3 } from "lucide-react";
 
 import { prisma } from "@/lib/db";
-import { syncClerkToDb, getAuthContext } from "@/lib/auth";
+import { getAuthContext } from "@/lib/auth";
 import { planFor } from "@/lib/billing/plans";
 import { periodStart, type Meter } from "@/lib/billing/quota";
 import { Badge } from "@/components/ui/badge";
@@ -36,7 +36,6 @@ const METER_LABELS: Record<string, string> = {
 };
 
 export default async function UsagePage() {
-  await syncClerkToDb();
   const { orgId } = await getAuthContext();
 
   const [subscription, sums, recent] = await Promise.all([

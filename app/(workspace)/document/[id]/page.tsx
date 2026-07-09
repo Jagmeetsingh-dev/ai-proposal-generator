@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { prisma, asJson } from "@/lib/db";
-import { syncClerkToDb, getAuthContext } from "@/lib/auth";
+import { getAuthContext } from "@/lib/auth";
 import { formatMoney } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,6 @@ export default async function DocumentPage({
 }: {
   params: { id: string };
 }) {
-  await syncClerkToDb();
   const { orgId } = await getAuthContext();
 
   const document = await prisma.document.findFirst({

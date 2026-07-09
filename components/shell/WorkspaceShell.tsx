@@ -10,14 +10,24 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import type { OrgSummary } from "@/components/shell/OrgSwitcher";
 
 const COLLAPSE_COOKIE = "sidebar-collapsed";
 
+export interface WorkspaceIdentity {
+  email: string | null;
+  name: string | null;
+  orgs: OrgSummary[];
+  activeOrgId: string;
+}
+
 export function WorkspaceShell({
   defaultCollapsed,
+  identity,
   children,
 }: {
   defaultCollapsed: boolean;
+  identity: WorkspaceIdentity;
   children: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = React.useState(defaultCollapsed);
@@ -48,6 +58,7 @@ export function WorkspaceShell({
             collapsed={collapsed}
             onToggleCollapsed={toggleCollapsed}
             onOpenSearch={openPalette}
+            identity={identity}
           />
         </aside>
 
@@ -68,6 +79,7 @@ export function WorkspaceShell({
                     openPalette();
                   }}
                   onNavigate={() => setMobileOpen(false)}
+                  identity={identity}
                 />
               </SheetContent>
             </Sheet>

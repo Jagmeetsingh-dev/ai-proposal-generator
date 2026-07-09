@@ -2,9 +2,16 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { getSessionContext, setActiveOrganization } from "@/lib/auth/session";
-import { acceptInvitation } from "@/lib/orgs";
+import { acceptInvitation, acceptInvitationById } from "@/lib/orgs";
 
-const schema = z.object({ token: z.string().min(1) });
+const schema = z
+  .object({
+    token: z.string().min(1).optional(),
+    invitationId: z.string().min(1).optional(),
+  })
+  .refine((d) => Boolean(d.token) !== Boolean(d.invitationId), {
+    message: "Provide either token or invitationId.",
+  });
 
 // Session required; an active org is NOT (accepting may grant the first one).
 export async function POST(req: Request) {
@@ -22,7 +29,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
 
-  const result = await acceptInvitation(ctx.userId, ctx.email, parsed.data.token);
+  const result = parsed.data.token
+    ? await acceptInvitation(ctx.userId, ctx.email, parsed.data.token)
+    : await acceptInvitationById(
+        ctx.userId,
+        ctx.email,
+        parsed.data.invitationId!
+      );
   if (!result.ok) {
     return NextResponse.json(
       {
