@@ -15,8 +15,10 @@ export const metadata = {
 
 export default async function ChatPage({
   params,
+  searchParams,
 }: {
   params: { id: string };
+  searchParams: { prompt?: string };
 }) {
   await syncClerkToDb();
   const { orgId } = await getAuthContext();
@@ -44,6 +46,11 @@ export default async function ChatPage({
       chatId={chat.id}
       initialMessages={chat.messages.map(toUIMessage)}
       canChat={canChat}
+      initialPrompt={
+        typeof searchParams.prompt === "string"
+          ? searchParams.prompt.slice(0, 500)
+          : undefined
+      }
     />
   );
 }

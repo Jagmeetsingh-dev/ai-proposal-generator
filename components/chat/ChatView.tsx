@@ -13,10 +13,13 @@ export function ChatView({
   chatId,
   initialMessages,
   canChat,
+  initialPrompt,
 }: {
   chatId: string;
   initialMessages: UIMessage[];
   canChat: boolean;
+  /* Auto-sent once on an empty chat (template gallery hand-off) */
+  initialPrompt?: string;
 }) {
   const router = useRouter();
   const transport = React.useMemo(
@@ -44,6 +47,21 @@ export function ChatView({
       router.refresh();
     }
   }, [status, router]);
+
+  // Template gallery hand-off: fire the seed prompt exactly once.
+  const seeded = React.useRef(false);
+  React.useEffect(() => {
+    if (
+      initialPrompt &&
+      canChat &&
+      initialMessages.length === 0 &&
+      !seeded.current
+    ) {
+      seeded.current = true;
+      void sendMessage({ text: initialPrompt });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const bottomRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {

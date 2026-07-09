@@ -55,7 +55,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "ShieldCheck",
     category: "Legal",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   {
     key: "quotation",
@@ -64,7 +64,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "Calculator",
     category: "Finance",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   {
     key: "business-letter",
@@ -73,7 +73,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "Mail",
     category: "Business",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   {
     key: "meeting-minutes",
@@ -82,7 +82,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "ClipboardList",
     category: "Operations",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   {
     key: "cover-letter",
@@ -91,7 +91,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "FileText",
     category: "Career",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   {
     key: "business-plan",
@@ -100,7 +100,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "TrendingUp",
     category: "Business",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   {
     key: "press-release",
@@ -109,7 +109,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "Megaphone",
     category: "Marketing",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   {
     key: "job-description",
@@ -118,7 +118,7 @@ const TEMPLATES: SeedTemplate[] = [
     icon: "BriefcaseBusiness",
     category: "Operations",
     kind: "single",
-    status: "coming_soon",
+    status: "active",
   },
   // --- Gallery roadmap (visible, not yet wired) -----------------------------
   {
