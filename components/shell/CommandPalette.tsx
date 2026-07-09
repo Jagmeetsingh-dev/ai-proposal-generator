@@ -6,6 +6,7 @@ import {
   BarChart3,
   CreditCard,
   LayoutDashboard,
+  MessageSquarePlus,
   Plus,
   Settings,
   Shapes,
@@ -56,9 +57,22 @@ export function CommandPalette({
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Actions">
+          <CommandItem
+            onSelect={() => {
+              onOpenChange(false);
+              void fetch("/api/chats", { method: "POST" })
+                .then((res) => (res.ok ? res.json() : null))
+                .then((data: { id: string } | null) => {
+                  if (data) router.push(`/chat/${data.id}`);
+                });
+            }}
+          >
+            <MessageSquarePlus />
+            New chat
+          </CommandItem>
           <CommandItem onSelect={() => go("/new")}>
             <Plus />
-            New proposal
+            New proposal (form)
           </CommandItem>
         </CommandGroup>
         <CommandGroup heading="Navigate">

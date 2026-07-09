@@ -2,14 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import {
   BarChart3,
   CreditCard,
+  FilePlus2,
   FileText,
   LayoutDashboard,
-  MessageSquare,
+  Loader2,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -18,6 +19,7 @@ import {
   Shapes,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -26,6 +28,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { RecentChats } from "@/components/shell/RecentChats";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -45,6 +48,7 @@ interface NavItem {
 const WORKSPACE_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/templates", label: "Templates", icon: Shapes },
+  { href: "/new", label: "New proposal (form)", icon: FilePlus2 },
 ];
 
 const ORG_NAV: NavItem[] = [
@@ -60,6 +64,28 @@ export function Sidebar({
   onNavigate,
 }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [creating, setCreating] = React.useState(false);
+
+  const newChat = async () => {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/chats", { method: "POST" });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => null)) as {
+          error?: string;
+        } | null;
+        toast.error(data?.error ?? "Couldn't start a chat.");
+        return;
+      }
+      const { id } = (await res.json()) as { id: string };
+      onNavigate?.();
+      router.push(`/chat/${id}`);
+    } finally {
+      setCreating(false);
+    }
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -97,19 +123,22 @@ export function Sidebar({
 
       {/* Primary action + search */}
       <div className={cn("space-y-1.5 pb-2", collapsed ? "px-2.5" : "px-3")}>
-        <MaybeTooltip label="New proposal" show={collapsed}>
+        <MaybeTooltip label="New chat" show={collapsed}>
           <Button
-            asChild
             size={collapsed ? "icon" : "default"}
             className={cn(
               "w-full justify-start gap-2",
               collapsed && "justify-center px-0"
             )}
+            onClick={() => void newChat()}
+            disabled={creating}
           >
-            <Link href="/new" onClick={onNavigate}>
+            {creating ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+            ) : (
               <Plus className="h-4 w-4 shrink-0" />
-              {!collapsed && "New proposal"}
-            </Link>
+            )}
+            {!collapsed && "New chat"}
           </Button>
         </MaybeTooltip>
         <button
@@ -149,10 +178,7 @@ export function Sidebar({
 
         {!collapsed && (
           <SidebarSection label="Recent" collapsed={collapsed}>
-            <p className="flex items-start gap-2 rounded-md px-2 py-2 text-xs leading-relaxed text-muted-foreground">
-              <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              Your recent chats will appear here once conversations arrive.
-            </p>
+            <RecentChats onNavigate={onNavigate} />
           </SidebarSection>
         )}
 
