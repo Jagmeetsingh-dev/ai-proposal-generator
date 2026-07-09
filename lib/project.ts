@@ -1,6 +1,9 @@
-import { prisma, asJson } from "@/lib/db";
+import { prisma, asJson, toJson } from "@/lib/db";
 import { getAuthContext } from "@/lib/auth";
 import { getPipelineDocs } from "@/lib/documents";
+import { recordUsage } from "@/lib/billing/quota";
+import { runPipeline, type PipelineProgress } from "@/lib/ai/pipeline";
+import { resolveTimeline, type BriefInput } from "@/lib/validation/brief";
 import type { ProjectPlan } from "@/lib/validation/plan";
 import type {
   ProposalDoc,
@@ -71,6 +74,88 @@ export async function getProject(id: string): Promise<LoadedProject | null> {
     contract: docs.contract,
     invoice: docs.invoice,
   };
+}
+
+export interface CreatedProjectDoc {
+  id: string;
+  docType: string;
+  title: string;
+}
+
+// Shared generation entry point: the /new form (via POST /api/generate) and
+// the chat submit_brief tool both come through here, so a brief always takes
+// the same path — canonical plan pipeline, Document rows, usage metering.
+export async function createProjectFromBrief(
+  brief: BriefInput,
+  ctx: { orgId: string; userId: string },
+  onProgress?: PipelineProgress
+): Promise<{ projectId: string; documents: CreatedProjectDoc[] }> {
+  const { startDate, durationDays } = resolveTimeline(brief);
+
+  const input: PipelineInput = {
+    businessName: brief.businessName,
+    clientName: brief.clientName,
+    requirements: brief.requirements,
+    budgetCurrency: brief.budgetCurrency,
+    budgetIsRange: brief.budgetIsRange,
+    budgetAmount: brief.budgetAmount,
+    budgetMax: brief.budgetMax,
+    startDate: startDate.toISOString().slice(0, 10),
+    durationDays,
+  };
+
+  const result = await runPipeline(input, onProgress);
+
+  // Ensure the org mirror row exists so the Project FK is satisfiable even if
+  // a page-load sync hasn't run yet (e.g. right after creating the org).
+  await prisma.organization.upsert({
+    where: { id: ctx.orgId },
+    create: { id: ctx.orgId },
+    update: {},
+  });
+
+  const project = await prisma.project.create({
+    data: {
+      organizationId: ctx.orgId,
+      businessName: brief.businessName,
+      clientName: brief.clientName,
+      requirements: brief.requirements,
+      budgetAmount: brief.budgetAmount,
+      budgetCurrency: brief.budgetCurrency,
+      budgetIsRange: brief.budgetIsRange,
+      budgetMax: brief.budgetMax ?? null,
+      startDate,
+      durationDays,
+      logo: brief.logo ?? null,
+      plan: toJson(result.plan),
+      status: "generated",
+      documents: {
+        create: (
+          [
+            ["proposal", result.proposal],
+            ["sow", result.sow],
+            ["contract", result.contract],
+            ["invoice", result.invoice],
+          ] as const
+        ).map(([docType, doc]) => ({
+          organizationId: ctx.orgId,
+          docType,
+          title: doc.title,
+          content: toJson(doc),
+        })),
+      },
+    },
+    select: {
+      id: true,
+      documents: { select: { id: true, docType: true, title: true } },
+    },
+  });
+
+  await recordUsage(ctx.orgId, ctx.userId, "generation", 1, {
+    projectId: project.id,
+  });
+
+  return { projectId: project.id, documents: project.documents };
 }
 
 // Rebuild the pipeline input from a stored project (for per-document regen).
