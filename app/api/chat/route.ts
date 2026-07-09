@@ -21,6 +21,7 @@ import { deriveChatTitle, uiMessageText } from "@/lib/chat/messages";
 import { briefSchema, briefToolSchema } from "@/lib/validation/brief";
 import { createProjectFromBrief } from "@/lib/project";
 import { checkQuota, recordUsage } from "@/lib/billing/quota";
+import { limiter, rateKey } from "@/lib/ratelimit";
 import { CURRENCY_CODES } from "@/lib/constants";
 import {
   SINGLE_TEMPLATES,
@@ -244,6 +245,26 @@ export async function POST(req: Request) {
   const guard = await requireChatAccess(chatId, "chat:create");
   if (!guard.ok) return guard.response;
   const { orgId, userId } = guard;
+
+  const rate = await limiter.limit(rateKey("chat", orgId));
+  if (!rate.success) {
+    return NextResponse.json(
+      { error: "Too many requests. Try again shortly." },
+      { status: 429 }
+    );
+  }
+
+  const quota = await checkQuota(orgId, "chat_message");
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: "Daily chat limit reached. It resets tomorrow.",
+        code: "quota_exceeded",
+        meter: quota.meter,
+      },
+      { status: 402 }
+    );
+  }
 
   // Persist the newest user turn (skip regenerations — that turn is already
   // stored from the original submit).

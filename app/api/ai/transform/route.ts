@@ -5,6 +5,7 @@ import * as Sentry from "@sentry/nextjs";
 import { requireAuth } from "@/lib/guard";
 import { completeJson } from "@/lib/ai/client";
 import { checkQuota, recordUsage } from "@/lib/billing/quota";
+import { limiter, rateKey } from "@/lib/ratelimit";
 import {
   buildTransformPrompt,
   transformRequestSchema,
@@ -16,6 +17,14 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   const guard = await requireAuth("document:edit");
   if (!guard.ok) return guard.response;
+
+  const rate = await limiter.limit(rateKey("transform", guard.orgId));
+  if (!rate.success) {
+    return NextResponse.json(
+      { error: "Too many requests. Try again shortly." },
+      { status: 429 }
+    );
+  }
 
   let body: unknown;
   try {

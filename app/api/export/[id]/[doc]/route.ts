@@ -5,7 +5,7 @@ import * as Sentry from "@sentry/nextjs";
 import { prisma, asJson } from "@/lib/db";
 import { getProject, type LoadedProject } from "@/lib/project";
 import { requireProjectAccess } from "@/lib/guard";
-import { recordUsage } from "@/lib/billing/quota";
+import { checkQuota, recordUsage } from "@/lib/billing/quota";
 import {
   renderDocPdf,
   renderAllPdf,
@@ -50,6 +50,18 @@ export async function GET(
 ) {
   const guard = await requireProjectAccess(params.id, "project:read");
   if (!guard.ok) return guard.response;
+
+  const quota = await checkQuota(guard.orgId, "export");
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: "Monthly export limit reached.",
+        code: "quota_exceeded",
+        meter: quota.meter,
+      },
+      { status: 402 }
+    );
+  }
 
   const project = await getProject(params.id);
   if (!project) {

@@ -1,28 +1,64 @@
-// Quota seam + usage metering.
+// Quota enforcement + usage metering.
 //
-// `recordUsage` writes real UsageEvent rows from day one (they power the
-// usage dashboard). `checkQuota` is the enforcement seam: every metered code
-// path calls it before doing the work — plan limits are wired up in the
-// billing phase, so today everything is allowed.
+// `recordUsage` writes UsageEvent rows (they power the usage dashboard).
+// `checkQuota` reads the org's plan (Subscription.planKey, default free) and
+// aggregates the current period's usage against lib/billing/plans.ts limits.
 import * as Sentry from "@sentry/nextjs";
 
 import { prisma, toJson } from "@/lib/db";
+import { planFor, type PlanLimits } from "@/lib/billing/plans";
 
 export type Meter = "generation" | "chat_message" | "ai_action" | "export";
 
 export interface QuotaResult {
   allowed: boolean;
   meter: Meter;
-  used?: number;
-  limit?: number;
+  used: number;
+  limit: number | null;
+}
+
+const METER_LIMITS: Record<
+  Meter,
+  { limitKey: keyof PlanLimits; period: "month" | "day" }
+> = {
+  generation: { limitKey: "generationsPerMonth", period: "month" },
+  ai_action: { limitKey: "aiActionsPerMonth", period: "month" },
+  chat_message: { limitKey: "chatMessagesPerDay", period: "day" },
+  export: { limitKey: "exportsPerMonth", period: "month" },
+};
+
+export function periodStart(period: "month" | "day", now = new Date()): Date {
+  return period === "month"
+    ? new Date(now.getFullYear(), now.getMonth(), 1)
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
 export async function checkQuota(
-  _orgId: string,
+  orgId: string,
   meter: Meter
 ): Promise<QuotaResult> {
-  // Plan limits land with billing; the call sites are already in place.
-  return { allowed: true, meter };
+  const { limitKey, period } = METER_LIMITS[meter];
+
+  const subscription = await prisma.subscription.findUnique({
+    where: { organizationId: orgId },
+    select: { planKey: true },
+  });
+  const limit = planFor(subscription?.planKey)?.limits[limitKey] ?? null;
+  if (limit === null) {
+    return { allowed: true, meter, used: 0, limit: null };
+  }
+
+  const used = await prisma.usageEvent.aggregate({
+    where: {
+      organizationId: orgId,
+      meter,
+      createdAt: { gte: periodStart(period) },
+    },
+    _sum: { quantity: true },
+  });
+  const total = used._sum.quantity ?? 0;
+
+  return { allowed: total < limit, meter, used: total, limit };
 }
 
 export async function recordUsage(

@@ -5,6 +5,8 @@ import * as Sentry from "@sentry/nextjs";
 import { requireAuth } from "@/lib/guard";
 import { briefSchema } from "@/lib/validation/brief";
 import { createProjectFromBrief } from "@/lib/project";
+import { checkQuota } from "@/lib/billing/quota";
+import { limiter, rateKey } from "@/lib/ratelimit";
 
 // Generation can take 30-60s; give the route room.
 export const maxDuration = 120;
@@ -12,6 +14,26 @@ export const maxDuration = 120;
 export async function POST(req: Request) {
   const guard = await requireAuth("project:create");
   if (!guard.ok) return guard.response;
+
+  const rate = await limiter.limit(rateKey("generate", guard.orgId));
+  if (!rate.success) {
+    return NextResponse.json(
+      { error: "Too many requests. Try again shortly." },
+      { status: 429 }
+    );
+  }
+
+  const quota = await checkQuota(guard.orgId, "generation");
+  if (!quota.allowed) {
+    return NextResponse.json(
+      {
+        error: "Monthly generation limit reached. Upgrade to keep generating.",
+        code: "quota_exceeded",
+        meter: quota.meter,
+      },
+      { status: 402 }
+    );
+  }
 
   let body: unknown;
   try {

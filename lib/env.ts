@@ -26,6 +26,11 @@ const envSchema = z.object({
   OPENAI_MODEL: z.string().min(1).optional(),
   SENTRY_DSN: z.string().url("must be a valid URL").optional(),
 
+  // Upstash Redis (rate limiting) — when provided, lib/ratelimit.ts swaps its
+  // passthrough limiter for a real one.
+  UPSTASH_REDIS_REST_URL: z.string().url("must be a valid URL").optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().min(1).optional(),
+
   // --- Auth (Clerk): required as of Prompt 0.3 ------------------------------
   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1, "is required"),
   CLERK_SECRET_KEY: z.string().min(1, "is required"),
