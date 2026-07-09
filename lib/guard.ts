@@ -55,6 +55,26 @@ export async function requireChatAccess(
   return { ok: true, userId, orgId };
 }
 
+// Authenticated caller whose org owns `documentId`, with the permission —
+// same contract and 404-before-403 ordering as the other access guards.
+export async function requireDocumentAccess(
+  documentId: string,
+  permission?: Permission
+): Promise<GuardResult> {
+  const { userId, orgId, orgRole } = await auth();
+  if (!userId || !orgId) return fail("Unauthorized.", 401);
+
+  const owned = await prisma.document.findFirst({
+    where: { id: documentId, organizationId: orgId },
+    select: { id: true },
+  });
+  if (!owned) return fail("Not found.", 404);
+
+  if (permission && !roleCan(orgRole, permission)) return fail("Forbidden.", 403);
+
+  return { ok: true, userId, orgId };
+}
+
 // Authenticated caller that owns `projectId` (same org) with the permission,
 // or 401 / 404 / 403. Ownership (404) is checked before the permission (403) so a
 // cross-org id can never be distinguished from a permission failure.

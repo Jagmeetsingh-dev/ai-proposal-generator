@@ -61,12 +61,14 @@ export async function POST(
   try {
     const content = await generators[doc](plan, input);
 
-    // Write-through to the Document table; legacy columns stay frozen.
+    // Write-through to the Document table; legacy columns stay frozen. The
+    // pre-regeneration content is snapshotted as a version.
     await upsertPipelineDoc({
       projectId: params.id,
       organizationId: guard.orgId,
       docType: doc,
       content,
+      versioning: { cause: "generate", actorId: guard.userId },
     });
 
     return NextResponse.json({ content });

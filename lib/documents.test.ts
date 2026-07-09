@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   create: vi.fn(),
   update: vi.fn(),
+  versionFindFirst: vi.fn(),
+  versionCreate: vi.fn(),
 }));
 
 vi.mock("@/lib/db", () => ({
@@ -16,6 +18,10 @@ vi.mock("@/lib/db", () => ({
       findFirst: mocks.findFirst,
       create: mocks.create,
       update: mocks.update,
+    },
+    version: {
+      findFirst: mocks.versionFindFirst,
+      create: mocks.versionCreate,
     },
   },
   asJson: <T>(value: unknown): T | null => (value as T) ?? null,
@@ -37,6 +43,8 @@ beforeEach(() => {
   mocks.findFirst.mockReset();
   mocks.create.mockReset();
   mocks.update.mockReset();
+  mocks.versionFindFirst.mockReset();
+  mocks.versionCreate.mockReset();
 });
 
 describe("getPipelineDocs (dual-read)", () => {
@@ -117,5 +125,59 @@ describe("upsertPipelineDoc (write-through)", () => {
       },
     });
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("snapshots the previous content as a version before a non-autosave write", async () => {
+    const previous = { title: "Old proposal" };
+    mocks.findFirst.mockResolvedValue({ id: "doc1", content: previous });
+
+    await upsertPipelineDoc({
+      projectId: "p1",
+      organizationId: "org1",
+      docType: "proposal",
+      content,
+      versioning: { cause: "generate", actorId: "u1" },
+    });
+
+    expect(mocks.versionCreate).toHaveBeenCalledWith({
+      data: {
+        documentId: "doc1",
+        content: previous,
+        cause: "generate",
+        createdById: "u1",
+      },
+    });
+  });
+
+  it("throttles autosave versions: skips when a recent version exists", async () => {
+    mocks.findFirst.mockResolvedValue({ id: "doc1", content: {} });
+    mocks.versionFindFirst.mockResolvedValue({ createdAt: new Date() });
+
+    await upsertPipelineDoc({
+      projectId: "p1",
+      organizationId: "org1",
+      docType: "proposal",
+      content,
+      versioning: { cause: "autosave", actorId: "u1" },
+    });
+
+    expect(mocks.versionCreate).not.toHaveBeenCalled();
+  });
+
+  it("cuts an autosave version when the last one is old enough", async () => {
+    mocks.findFirst.mockResolvedValue({ id: "doc1", content: {} });
+    mocks.versionFindFirst.mockResolvedValue({
+      createdAt: new Date(Date.now() - 11 * 60 * 1000),
+    });
+
+    await upsertPipelineDoc({
+      projectId: "p1",
+      organizationId: "org1",
+      docType: "proposal",
+      content,
+      versioning: { cause: "autosave", actorId: "u1" },
+    });
+
+    expect(mocks.versionCreate).toHaveBeenCalled();
   });
 });

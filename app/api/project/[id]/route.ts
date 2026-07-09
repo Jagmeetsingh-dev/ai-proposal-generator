@@ -110,6 +110,7 @@ export async function PATCH(
     organizationId: guard.orgId,
     docType: doc,
     content: toStore as { title: string },
+    versioning: { cause: "autosave", actorId: guard.userId },
   });
 
   return NextResponse.json({ ok: true });

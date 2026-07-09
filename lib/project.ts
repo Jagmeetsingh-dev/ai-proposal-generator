@@ -142,6 +142,13 @@ export async function createProjectFromBrief(
           docType,
           title: doc.title,
           content: toJson(doc),
+          versions: {
+            create: {
+              content: toJson(doc),
+              cause: "generate",
+              createdById: ctx.userId,
+            },
+          },
         })),
       },
     },

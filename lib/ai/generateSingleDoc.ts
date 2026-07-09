@@ -141,6 +141,13 @@ export async function createSingleDocProject(
             templateKey: req.templateKey,
             title: content.title,
             content: toJson(content),
+            versions: {
+              create: {
+                content: toJson(content),
+                cause: "generate",
+                createdById: ctx.userId,
+              },
+            },
           },
         ],
       },
