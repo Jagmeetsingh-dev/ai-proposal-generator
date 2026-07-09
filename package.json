@@ -31,6 +31,11 @@
     "@radix-ui/react-tooltip": "^1.2.12",
     "@react-pdf/renderer": "^4.1.5",
     "@sentry/nextjs": "^10.63.0",
+    "@tiptap/extension-link": "^3.27.3",
+    "@tiptap/extension-placeholder": "^3.27.3",
+    "@tiptap/extension-underline": "^3.27.3",
+    "@tiptap/react": "^3.27.3",
+    "@tiptap/starter-kit": "^3.27.3",
     "ai": "^5.0.210",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -49,6 +54,7 @@
     "sonner": "^1.7.4",
     "tailwind-merge": "^2.5.4",
     "tailwindcss-animate": "^1.0.7",
+    "tiptap-markdown": "^0.9.0",
     "zod": "^3.25.76"
   },
   "devDependencies": {
