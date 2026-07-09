@@ -61,24 +61,81 @@ model Project {
   @@index([organizationId, createdAt])
 }
 
-// --- Identity mirror (Clerk is the source of truth) -------------------------
-// These tables cache Clerk IDs + minimal metadata so local data can FK to orgs
-// and be queried without a round-trip to Clerk. Populated by lib/auth.ts.
+// --- Identity (source of truth) ----------------------------------------------
+// Hand-rolled auth: users, sessions, and roles live here. Pre-migration rows
+// keep their original Clerk-format string ids (they are plain strings); new
+// rows default to cuid.
 model User {
-  id        String   @id // Clerk user id
-  email     String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id              String    @id @default(cuid())
+  email           String?   @unique
+  name            String?
+  passwordHash    String?
+  emailVerifiedAt DateTime?
+  googleId        String?   @unique
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   memberships Membership[]
+  sessions    Session[]
+  authTokens  AuthToken[]
+}
+
+// One row per signed-in device. The cookie holds the raw token; the DB stores
+// only its SHA-256 hash, so a database leak exposes no usable credentials.
+model Session {
+  id                   String   @id @default(cuid())
+  tokenHash            String   @unique
+  userId               String
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganizationId String?
+  expiresAt            DateTime
+  createdAt            DateTime @default(now())
+  lastUsedAt           DateTime @default(now())
+  ip                   String?
+  userAgent            String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Single-use email tokens: verification, magic links, password resets.
+model AuthToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  type      String // verify_email | magic_link | password_reset
+  email     String
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([email, type])
+}
+
+model Invitation {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String       @default("org:member")
+  tokenHash      String       @unique
+  invitedById    String
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId])
+  @@index([email])
 }
 
 model Organization {
-  id        String   @id // Clerk organization id
+  id        String   @id @default(cuid())
   name      String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  invitations   Invitation[]
   memberships   Membership[]
   projects      Project[]
   chats         Chat[]
