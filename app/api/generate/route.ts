@@ -63,6 +63,8 @@ export async function POST(req: Request) {
       update: {},
     });
 
+    // Documents are written as Document rows (the legacy JSON columns stay
+    // null for new projects); the canonical plan stays on the project.
     const project = await prisma.project.create({
       data: {
         organizationId: orgId,
@@ -77,11 +79,22 @@ export async function POST(req: Request) {
         durationDays,
         logo: brief.logo ?? null,
         plan: toJson(result.plan),
-        proposal: toJson(result.proposal),
-        sow: toJson(result.sow),
-        contract: toJson(result.contract),
-        invoice: toJson(result.invoice),
         status: "generated",
+        documents: {
+          create: (
+            [
+              ["proposal", result.proposal],
+              ["sow", result.sow],
+              ["contract", result.contract],
+              ["invoice", result.invoice],
+            ] as const
+          ).map(([docType, doc]) => ({
+            organizationId: orgId,
+            docType,
+            title: doc.title,
+            content: toJson(doc),
+          })),
+        },
       },
       select: { id: true },
     });

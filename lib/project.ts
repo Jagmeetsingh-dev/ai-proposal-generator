@@ -1,5 +1,6 @@
 import { prisma, asJson } from "@/lib/db";
 import { getAuthContext } from "@/lib/auth";
+import { getPipelineDocs } from "@/lib/documents";
 import type { ProjectPlan } from "@/lib/validation/plan";
 import type {
   ProposalDoc,
@@ -39,6 +40,16 @@ export async function getProject(id: string): Promise<LoadedProject | null> {
   });
   if (!p) return null;
 
+  // Dual-read: Document rows win; legacy JSON columns are the fallback for
+  // projects created before the workspace migration.
+  const docs = await getPipelineDocs({
+    id: p.id,
+    proposal: asJson<ProposalDoc>(p.proposal),
+    sow: asJson<SowDoc>(p.sow),
+    contract: asJson<ContractDoc>(p.contract),
+    invoice: asJson<InvoiceDoc>(p.invoice),
+  });
+
   return {
     id: p.id,
     createdAt: p.createdAt.toISOString(),
@@ -55,10 +66,10 @@ export async function getProject(id: string): Promise<LoadedProject | null> {
     logo: p.logo,
     status: p.status,
     plan: asJson<ProjectPlan>(p.plan),
-    proposal: asJson<ProposalDoc>(p.proposal),
-    sow: asJson<SowDoc>(p.sow),
-    contract: asJson<ContractDoc>(p.contract),
-    invoice: asJson<InvoiceDoc>(p.invoice),
+    proposal: docs.proposal,
+    sow: docs.sow,
+    contract: docs.contract,
+    invoice: docs.invoice,
   };
 }
 

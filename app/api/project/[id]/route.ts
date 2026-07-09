@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { prisma, toJson } from "@/lib/db";
+import { prisma } from "@/lib/db";
 import { getProject } from "@/lib/project";
+import { upsertPipelineDoc } from "@/lib/documents";
 import { requireProjectAccess } from "@/lib/guard";
 import {
   proposalDocSchema,
@@ -102,9 +103,13 @@ export async function PATCH(
     toStore = inv;
   }
 
-  await prisma.project.update({
-    where: { id: params.id },
-    data: { [doc]: toJson(toStore) },
+  // Write-through to the Document table (lazy migration on first edit —
+  // legacy Project columns are frozen and never written again).
+  await upsertPipelineDoc({
+    projectId: params.id,
+    organizationId: guard.orgId,
+    docType: doc,
+    content: toStore as { title: string },
   });
 
   return NextResponse.json({ ok: true });

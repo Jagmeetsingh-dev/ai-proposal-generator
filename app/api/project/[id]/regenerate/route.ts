@@ -3,8 +3,8 @@ import { z } from "zod";
 
 import * as Sentry from "@sentry/nextjs";
 
-import { prisma, toJson } from "@/lib/db";
 import { getProject, toPipelineInput } from "@/lib/project";
+import { upsertPipelineDoc } from "@/lib/documents";
 import { requireProjectAccess } from "@/lib/guard";
 import { DOC_TYPES } from "@/lib/constants";
 import {
@@ -51,26 +51,22 @@ export async function POST(
   const input = toPipelineInput(project);
   const plan = project.plan;
 
-  try {
-    let content: unknown;
-    switch (doc) {
-      case "proposal":
-        content = await generateProposal(plan, input);
-        break;
-      case "sow":
-        content = await generateSOW(plan, input);
-        break;
-      case "contract":
-        content = await generateContract(plan, input);
-        break;
-      case "invoice":
-        content = await generateInvoice(plan, input);
-        break;
-    }
+  const generators = {
+    proposal: generateProposal,
+    sow: generateSOW,
+    contract: generateContract,
+    invoice: generateInvoice,
+  } as const;
 
-    await prisma.project.update({
-      where: { id: params.id },
-      data: { [doc]: toJson(content) },
+  try {
+    const content = await generators[doc](plan, input);
+
+    // Write-through to the Document table; legacy columns stay frozen.
+    await upsertPipelineDoc({
+      projectId: params.id,
+      organizationId: guard.orgId,
+      docType: doc,
+      content,
     });
 
     return NextResponse.json({ content });
