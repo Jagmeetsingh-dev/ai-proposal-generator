@@ -2,10 +2,16 @@ import { NextResponse } from "next/server";
 
 import * as Sentry from "@sentry/nextjs";
 
+import { prisma, asJson } from "@/lib/db";
 import { getProject } from "@/lib/project";
 import { requireProjectAccess } from "@/lib/guard";
-import { renderDocPdf, renderAllPdf } from "@/lib/pdf/render";
+import {
+  renderDocPdf,
+  renderAllPdf,
+  renderGenericDocPdf,
+} from "@/lib/pdf/render";
 import { DOC_TYPES, DOC_LABELS, type DocType } from "@/lib/constants";
+import type { QuotationDoc, SimpleDoc } from "@/lib/validation/documents";
 
 // react-pdf needs the Node runtime.
 export const runtime = "nodejs";
@@ -35,22 +41,42 @@ export async function GET(
 
   const docParam = params.doc;
   const isAll = docParam === "all";
-  if (!isAll && !DOC_TYPES.includes(docParam as DocType)) {
-    return NextResponse.json(
-      { error: "Unknown document type." },
-      { status: 400 }
-    );
+  const isPipelineType = DOC_TYPES.includes(docParam as DocType);
+
+  // Anything else is treated as a Document row id (standalone template docs),
+  // still scoped to this project — cross-project ids read as "not found".
+  let generic: { doc: SimpleDoc | QuotationDoc; label: string } | null = null;
+  if (!isAll && !isPipelineType) {
+    const row = await prisma.document.findFirst({
+      where: { id: docParam, projectId: params.id },
+      select: { docType: true, content: true },
+    });
+    const content = row ? asJson<SimpleDoc | QuotationDoc>(row.content) : null;
+    if (!row || !content) {
+      return NextResponse.json({ error: "Not found." }, { status: 404 });
+    }
+    generic = { doc: content, label: row.docType.replace(/-/g, " ") };
   }
 
   try {
     const pdf = isAll
       ? await renderAllPdf(project)
-      : await renderDocPdf(project, docParam as DocType);
+      : generic
+        ? await renderGenericDocPdf({
+            doc: generic.doc,
+            businessName: project.businessName,
+            clientName: project.clientName,
+            logo: project.logo,
+            docLabel: generic.label,
+          })
+        : await renderDocPdf(project, docParam as DocType);
 
     const base = slug(project.plan?.projectTitle ?? project.clientName);
     const name = isAll
       ? `${base}-all-documents.pdf`
-      : `${base}-${slug(DOC_LABELS[docParam as DocType])}.pdf`;
+      : generic
+        ? `${slug(generic.doc.title)}.pdf`
+        : `${base}-${slug(DOC_LABELS[docParam as DocType])}.pdf`;
 
     return new NextResponse(new Uint8Array(pdf), {
       status: 200,

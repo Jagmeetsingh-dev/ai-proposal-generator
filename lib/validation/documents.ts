@@ -82,6 +82,22 @@ export const invoiceDocSchema = z.object({
 });
 export type InvoiceDoc = z.infer<typeof invoiceDocSchema>;
 
+// --- Single-document templates (NDA, quotation, letters, …) ------------------
+// A degenerate canonical plan: narrative sections only, plus — for priced
+// documents — line items whose totals are always computed in code.
+
+export const simpleDocSchema = z.object({
+  title: z.string(),
+  sections: z.array(sectionSchema).min(1),
+});
+export type SimpleDoc = z.infer<typeof simpleDocSchema>;
+
+export const quotationDocSchema = simpleDocSchema.extend({
+  lineItems: z.array(lineItemSchema).min(1),
+  pricing: pricingSchema,
+});
+export type QuotationDoc = z.infer<typeof quotationDocSchema>;
+
 // Recompute invoice pricing from line items + tax rate. Used on the client when
 // the user edits amounts, and on the server when assembling/saving.
 export function recomputeInvoicePricing(

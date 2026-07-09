@@ -11,6 +11,7 @@ import {
 } from "ai";
 
 import * as Sentry from "@sentry/nextjs";
+import { z } from "zod";
 
 import { prisma, toJson } from "@/lib/db";
 import { requireChatAccess } from "@/lib/guard";
@@ -20,6 +21,15 @@ import { deriveChatTitle, uiMessageText } from "@/lib/chat/messages";
 import { briefSchema, briefToolSchema } from "@/lib/validation/brief";
 import { createProjectFromBrief } from "@/lib/project";
 import { checkQuota, recordUsage } from "@/lib/billing/quota";
+import { CURRENCY_CODES } from "@/lib/constants";
+import {
+  SINGLE_TEMPLATES,
+  SINGLE_TEMPLATE_KEYS,
+} from "@/lib/templates/registry";
+import {
+  createSingleDocProject,
+  generateSingleDocContent,
+} from "@/lib/ai/generateSingleDoc";
 
 // A full turn can include the plan + four document generations.
 export const maxDuration = 300;
@@ -109,6 +119,114 @@ function makeSubmitBrief(
   });
 }
 
+const singleDocToolSchema = z.object({
+  templateKey: z
+    .enum(SINGLE_TEMPLATE_KEYS)
+    .describe("Which single-document template to generate"),
+  title: z.string().min(1).describe("A clear title for the document"),
+  businessName: z
+    .string()
+    .optional()
+    .describe("The user's business / sending party, when relevant"),
+  clientName: z
+    .string()
+    .optional()
+    .describe("The counterparty / recipient, when relevant"),
+  brief: z
+    .string()
+    .min(30)
+    .describe(
+      "EVERY detail collected from the user, structured as bullet points"
+    ),
+  currency: z.enum(CURRENCY_CODES).optional(),
+  taxRate: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe("Tax rate as a fraction (0.18 = 18%), priced documents only"),
+  lineItems: z
+    .array(
+      z.object({
+        description: z.string(),
+        quantity: z.number().positive(),
+        unitPrice: z.number().nonnegative(),
+      })
+    )
+    .optional()
+    .describe(
+      "Required for quotations: the priced items exactly as the user gave them"
+    ),
+});
+
+function makeCreateSingleDocument(
+  writer: UIMessageStreamWriter,
+  ctx: { orgId: string; userId: string; chatId: string }
+) {
+  return tool({
+    description:
+      "Generate ONE standalone document (NDA, quotation, letter, …) from collected details. Call only when the template's required details have been gathered.",
+    inputSchema: singleDocToolSchema,
+    execute: async (input) => {
+      const def = SINGLE_TEMPLATES[input.templateKey];
+      if (def.financial && !(input.lineItems && input.lineItems.length > 0)) {
+        return {
+          ok: false as const,
+          validationErrors: [
+            "lineItems: at least one priced item is required for this template",
+          ],
+        };
+      }
+
+      const quota = await checkQuota(ctx.orgId, "generation");
+      if (!quota.allowed) {
+        return {
+          ok: false as const,
+          error:
+            "The organization has reached its monthly generation limit. Ask an admin to upgrade the plan.",
+        };
+      }
+
+      try {
+        const content = await generateSingleDocContent(input);
+        const { projectId, documentId } = await createSingleDocProject(
+          input,
+          content,
+          ctx
+        );
+
+        await prisma.chat.update({
+          where: { id: ctx.chatId },
+          data: { projectId },
+        });
+
+        writer.write({
+          type: "data-generated-documents",
+          id: `docs-${documentId}`,
+          data: {
+            projectId,
+            documents: [
+              {
+                id: documentId,
+                docType: input.templateKey,
+                title: content.title,
+              },
+            ],
+          },
+        });
+
+        return { ok: true as const, documentId, title: content.title };
+      } catch (err) {
+        console.error("[chat] single-doc generation failed:", err);
+        Sentry.captureException(err);
+        const message =
+          err instanceof Error ? err.message : "Generation failed.";
+        return { ok: false as const, error: message };
+      }
+    },
+  });
+}
+
 export async function POST(req: Request) {
   let body: ChatRequestBody;
   try {
@@ -151,6 +269,11 @@ export async function POST(req: Request) {
         messages: convertToModelMessages(messages),
         tools: {
           submit_brief: makeSubmitBrief(writer, { orgId, userId, chatId }),
+          create_single_document: makeCreateSingleDocument(writer, {
+            orgId,
+            userId,
+            chatId,
+          }),
         },
         // Room for: tool call → (validation retry) → closing text.
         stopWhen: stepCountIs(4),
