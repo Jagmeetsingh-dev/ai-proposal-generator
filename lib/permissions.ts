@@ -8,17 +8,40 @@ export const PERMISSIONS = [
   "project:read",
   "project:create",
   "project:edit",
-  "org:manage", // billing / member management (admin only) — used from 1.3 on
+  "chat:create",
+  "chat:manage", // rename / pin / archive / delete chats
+  "document:edit",
+  "template:manage", // org custom templates
+  "export:create",
+  "billing:view",
+  "org:manage", // member management + plan changes (admin only)
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-// Clerk's default roles are `org:admin` and `org:member`. `org:viewer` is defined
-// here but only becomes assignable once a custom "viewer" role is added in the
-// Clerk dashboard — until then it is inert.
+const MEMBER_PERMISSIONS: readonly Permission[] = [
+  "project:read",
+  "project:create",
+  "project:edit",
+  "chat:create",
+  "chat:manage",
+  "document:edit",
+  "export:create",
+];
+
+const MANAGER_PERMISSIONS: readonly Permission[] = [
+  ...MEMBER_PERMISSIONS,
+  "template:manage",
+  "billing:view",
+];
+
+// Clerk's default roles are `org:admin` and `org:member`. `org:manager` and
+// `org:viewer` are defined here but only become assignable once the matching
+// custom roles are created in the Clerk dashboard — until then they are inert.
 const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
-  "org:admin": ["project:read", "project:create", "project:edit", "org:manage"],
-  "org:member": ["project:read", "project:create", "project:edit"],
+  "org:admin": [...MANAGER_PERMISSIONS, "org:manage"],
+  "org:manager": MANAGER_PERMISSIONS,
+  "org:member": MEMBER_PERMISSIONS,
   "org:viewer": ["project:read"],
 };
 
