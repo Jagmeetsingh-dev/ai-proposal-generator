@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { prisma, asJson } from "@/lib/db";
 import { syncClerkToDb, getAuthContext } from "@/lib/auth";
 import { formatMoney } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { ExportMenu } from "@/components/export/ExportMenu";
 import type { QuotationDoc, SimpleDoc } from "@/lib/validation/documents";
 
 export const dynamic = "force-dynamic";
@@ -59,16 +59,7 @@ export default async function DocumentPage({
           <ArrowLeft className="h-4 w-4" />
           Dashboard
         </Link>
-        <Button asChild variant="outline" size="sm">
-          <a
-            href={`/api/export/${document.projectId}/${document.id}`}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <Download />
-            Export PDF
-          </a>
-        </Button>
+        <ExportMenu projectId={document.projectId} doc={document.id} />
       </div>
 
       <article className="doc-prose rounded-xl border bg-card p-8 shadow-soft sm:p-12">

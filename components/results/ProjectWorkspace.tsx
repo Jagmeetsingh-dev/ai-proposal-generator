@@ -23,6 +23,7 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { ExportMenu } from "@/components/export/ExportMenu";
 import { VersionHistorySheet } from "@/components/editor/VersionHistorySheet";
 import { DocEditContext } from "./DocChrome";
 import { ProposalView } from "./ProposalView";
@@ -207,11 +208,7 @@ export function ProjectWorkspace({
                 {status === "finalized" ? "Reopen" : "Mark finalized"}
               </Button>
             )}
-            <a href={`/api/export/${project.id}/all`} target="_blank" rel="noreferrer">
-              <Button variant="outline" size="sm">
-                <Download className="h-4 w-4" /> Export all
-              </Button>
-            </a>
+            <ExportMenu projectId={project.id} doc="all" label="Export all" />
           </div>
         </div>
       </header>
@@ -263,15 +260,7 @@ export function ProjectWorkspace({
                     Regenerate
                   </Button>
                 )}
-                <a
-                  href={`/api/export/${project.id}/${t}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  <Button variant="outline" size="sm">
-                    <Download className="h-4 w-4" /> Export PDF
-                  </Button>
-                </a>
+                <ExportMenu projectId={project.id} doc={t} />
               </div>
 
               <DocEditContext.Provider
