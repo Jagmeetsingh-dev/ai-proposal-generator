@@ -5,7 +5,17 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/format";
 import { AutoTextarea } from "@/components/ui/auto-textarea";
+import { SectionRichEditor } from "@/components/editor/SectionRichEditor";
+import { SectionAIMenu } from "@/components/editor/SectionAIMenu";
 import type { Section } from "@/lib/validation/documents";
+
+// Editing context provided by the workspace: read-only state plus which
+// Document row the sections being edited belong to (for versions/AI actions).
+export const DocEditContext = React.createContext<{
+  readOnly: boolean;
+  docId: string | null;
+  docType: string | null;
+}>({ readOnly: false, docId: null, docType: null });
 
 // Paper-like surface that all document views sit on.
 export function DocPaper({ children }: { children: React.ReactNode }) {
@@ -69,8 +79,9 @@ export function DocTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
-// An editable narrative section (heading + body). Looks like document text;
-// reveals an editing affordance on focus.
+// An editable narrative section (heading + rich body). Looks like document
+// text; reveals editing affordances (formatting bubble, AI actions) on
+// hover/focus. Plan-derived tables stay outside — the editor can't touch them.
 export function EditableSection({
   section,
   onChange,
@@ -78,17 +89,31 @@ export function EditableSection({
   section: Section;
   onChange: (next: Section) => void;
 }) {
+  const { readOnly, docId, docType } = React.useContext(DocEditContext);
+
   return (
-    <section className="mb-7">
-      <input
-        value={section.heading}
-        onChange={(e) => onChange({ ...section, heading: e.target.value })}
-        className="mb-1.5 w-full rounded-sm bg-transparent font-sans text-base font-semibold tracking-tight text-foreground outline-none focus:bg-accent/40 focus:ring-1 focus:ring-ring"
-      />
-      <AutoTextarea
+    <section className="group/section relative mb-7">
+      <div className="flex items-start gap-2">
+        <input
+          value={section.heading}
+          readOnly={readOnly}
+          onChange={(e) => onChange({ ...section, heading: e.target.value })}
+          className="mb-1.5 w-full rounded-sm bg-transparent font-sans text-base font-semibold tracking-tight text-foreground outline-none focus:bg-accent/40 focus:ring-1 focus:ring-ring"
+        />
+        {!readOnly && (
+          <SectionAIMenu
+            text={section.body}
+            heading={section.heading}
+            docType={docType ?? undefined}
+            docId={docId}
+            onApply={(body) => onChange({ ...section, body })}
+          />
+        )}
+      </div>
+      <SectionRichEditor
         value={section.body}
-        onChange={(e) => onChange({ ...section, body: e.target.value })}
-        className="text-[15px] leading-relaxed text-foreground/90"
+        readOnly={readOnly}
+        onChange={(body) => onChange({ ...section, body })}
       />
     </section>
   );

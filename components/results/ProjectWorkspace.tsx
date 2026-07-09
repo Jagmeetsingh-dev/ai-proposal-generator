@@ -23,6 +23,8 @@ import type {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { VersionHistorySheet } from "@/components/editor/VersionHistorySheet";
+import { DocEditContext } from "./DocChrome";
 import { ProposalView } from "./ProposalView";
 import { SowView } from "./SowView";
 import { ContractView } from "./ContractView";
@@ -38,9 +40,12 @@ interface Docs {
 export function ProjectWorkspace({
   project,
   canEdit = true,
+  docIds,
 }: {
   project: LoadedProject;
   canEdit?: boolean;
+  /* Document row ids per docType (absent for legacy projects until first save) */
+  docIds?: Partial<Record<DocType, string>>;
 }) {
   const [docs, setDocs] = React.useState<Docs>({
     proposal: project.proposal,
@@ -62,33 +67,41 @@ export function ProjectWorkspace({
 
   const anyDirty = Object.values(dirty).some(Boolean);
 
+  const docsRef = React.useRef(docs);
+  docsRef.current = docs;
+
   function update<K extends DocType>(doc: K, value: Docs[K]) {
     setDocs((d) => ({ ...d, [doc]: value }));
     setDirty((d) => ({ ...d, [doc]: true }));
     setSavedAt(null);
   }
 
-  async function saveAll() {
+  const saveAll = React.useCallback(async () => {
+    const snapshot = docsRef.current;
+    const dirtySnapshot = dirty;
     setSaving(true);
     setError(null);
     try {
-      const toSave = DOC_TYPES.filter((t) => dirty[t] && docs[t]);
+      const toSave = DOC_TYPES.filter((t) => dirtySnapshot[t] && snapshot[t]);
       await Promise.all(
         toSave.map((t) =>
           fetch(`/api/project/${project.id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ doc: t, content: docs[t] }),
+            body: JSON.stringify({ doc: t, content: snapshot[t] }),
           }).then((r) => {
             if (!r.ok) throw new Error(`Failed to save ${DOC_LABELS[t]}.`);
           })
         )
       );
-      setDirty({
-        proposal: false,
-        sow: false,
-        contract: false,
-        invoice: false,
+      // Only mark clean what hasn't changed since the snapshot — edits made
+      // mid-save stay dirty and trigger the next autosave.
+      setDirty((d) => {
+        const next = { ...d };
+        for (const t of toSave) {
+          if (docsRef.current[t] === snapshot[t]) next[t] = false;
+        }
+        return next;
       });
       setSavedAt(Date.now());
     } catch (e) {
@@ -96,7 +109,16 @@ export function ProjectWorkspace({
     } finally {
       setSaving(false);
     }
-  }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, project.id]);
+
+  // Autosave: settle 1.5s after the last edit; reschedules itself while a
+  // save is in flight or new edits arrive.
+  React.useEffect(() => {
+    if (!canEdit || !anyDirty || saving) return;
+    const timer = setTimeout(() => void saveAll(), 1500);
+    return () => clearTimeout(timer);
+  }, [docs, dirty, anyDirty, saving, canEdit, saveAll]);
 
   async function regenerate(doc: DocType) {
     setRegenerating(doc);
@@ -163,6 +185,24 @@ export function ProjectWorkspace({
               <span className="text-xs text-muted-foreground">Read-only</span>
             )}
             {canEdit && (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                {saving ? (
+                  <>
+                    <Loader2 className="h-3 w-3 animate-spin" /> Saving…
+                  </>
+                ) : anyDirty ? (
+                  <>
+                    <span className="h-1.5 w-1.5 rounded-full bg-warning" />
+                    Unsaved
+                  </>
+                ) : savedAt ? (
+                  <>
+                    <Check className="h-3 w-3 text-success" /> Saved
+                  </>
+                ) : null}
+              </span>
+            )}
+            {canEdit && (
               <Button variant="outline" size="sm" onClick={toggleFinalized}>
                 {status === "finalized" ? "Reopen" : "Mark finalized"}
               </Button>
@@ -198,6 +238,16 @@ export function ProjectWorkspace({
           {DOC_TYPES.map((t) => (
             <TabsContent key={t} value={t}>
               <div className="mb-4 flex items-center justify-end gap-2">
+                {canEdit && docIds?.[t] && (
+                  <VersionHistorySheet
+                    docId={docIds[t]!}
+                    docLabel={DOC_LABELS[t]}
+                    onRestored={(content) => {
+                      setDocs((d) => ({ ...d, [t]: content as Docs[typeof t] }));
+                      setDirty((d) => ({ ...d, [t]: false }));
+                    }}
+                  />
+                )}
                 {canEdit && (
                   <Button
                     variant="ghost"
@@ -224,39 +274,25 @@ export function ProjectWorkspace({
                 </a>
               </div>
 
-              <DocPanel
-                type={t}
-                docs={docs}
-                project={project}
-                update={canEdit ? update : () => {}}
-              />
+              <DocEditContext.Provider
+                value={{
+                  readOnly: !canEdit,
+                  docId: docIds?.[t] ?? null,
+                  docType: t,
+                }}
+              >
+                <DocPanel
+                  type={t}
+                  docs={docs}
+                  project={project}
+                  update={canEdit ? update : () => {}}
+                />
+              </DocEditContext.Provider>
             </TabsContent>
           ))}
         </Tabs>
       </main>
 
-      {canEdit && (anyDirty || savedAt) && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 backdrop-blur">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
-            <div className="text-sm text-muted-foreground">
-              {anyDirty ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-warning" />
-                  Unsaved changes
-                </span>
-              ) : (
-                <span className="flex items-center gap-1.5 text-success">
-                  <Check className="h-3.5 w-3.5" /> All changes saved
-                </span>
-              )}
-            </div>
-            <Button onClick={saveAll} disabled={!anyDirty || saving} size="sm">
-              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {saving ? "Saving…" : "Save changes"}
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
