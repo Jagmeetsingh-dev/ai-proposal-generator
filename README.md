@@ -1,8 +1,32 @@
-# AI Proposal Generator
+# AI Document Workspace
 
-Turn a short brief — requirements, budget, timeline — into four consistent,
-client-ready documents: a **Proposal**, a **Scope of Work**, a **Contract**, and
-an **Invoice**. Every document is editable inline and exportable to PDF.
+A ChatGPT-style workspace for client documents. Describe the engagement in
+chat — the assistant collects the brief conversationally and generates four
+consistent, client-ready documents: a **Proposal**, a **Scope of Work**, a
+**Contract**, and an **Invoice**. Standalone templates (NDA, Quotation,
+Business Letter, Meeting Minutes, and more) generate single documents the same
+way. Everything is editable in a rich per-section editor with autosave and
+version history, and exportable to PDF, DOCX, Markdown, HTML, or plain text.
+
+The workspace ships with:
+
+- **Chat-first creation** — streaming conversations, slot-filling intake, live
+  generation progress, and document cards linking into the workspace
+  (`/chat/[id]`, Vercel AI SDK v5).
+- **A template gallery** — search, categories, favorites, previews; "Use
+  template" hands off into a pre-seeded chat (`/templates`).
+- **Rich editing** — TipTap per-section editor (markdown in/out), per-section
+  AI actions (rewrite, shorten, expand, tone, grammar, translate, regenerate),
+  autosave, and restorable version history.
+- **Global search** — Ctrl+K Spotlight-style palette over projects, chats,
+  messages, documents, and templates (Postgres `pg_trgm`).
+- **SaaS foundations** — Clerk organizations with role-based permissions
+  (admin / manager / member / viewer), per-plan usage quotas with a live usage
+  dashboard, a billing page ready for Stripe, rate-limit seams ready for
+  Upstash, and an audit trail.
+
+The classic form-based flow (`/new`) still works and shares the exact same
+generation pipeline as chat.
 
 ## How it stays consistent
 
@@ -84,23 +108,40 @@ when changing the schema).
 
 ```
 app/
-  page.tsx                     Landing
-  new/page.tsx                 Brief input form
-  project/[id]/page.tsx        Tabbed, editable results workspace
+  page.tsx                       Landing (public)
+  (workspace)/                   Authenticated shell: sidebar + command palette
+    dashboard/                   Org-scoped project list (search, filter)
+    chat/[id]/                   Streaming chat with document generation
+    templates/                   Template gallery
+    project/[id]/                Tabbed, editable results workspace
+    document/[id]/               Reading view for standalone template docs
+    new/                         Brief input form (legacy path, same pipeline)
+    usage/  billing/  settings/  Plan usage, plan comparison, preferences
   api/
-    generate/route.ts          POST brief -> run pipeline -> save Project
-    project/[id]/route.ts       GET project / PATCH document edits or status
-    project/[id]/regenerate/    POST -> regenerate one document from the plan
-    export/[id]/[doc]/route.ts  GET -> PDF for one document, or "all"
+    chat/  chats/                Streaming completions + chat CRUD
+    generate/                    POST brief -> run pipeline -> save Project
+    project/[id]/                GET project / PATCH document edits or status
+    project/[id]/regenerate/     POST -> regenerate one document from the plan
+    document/[docId]/versions/   Version list, snapshot, restore
+    ai/transform/                Per-section AI actions
+    export/[id]/[doc]/           PDF / DOCX / MD / HTML / TXT (?format=)
+    search/                      Org-scoped global search
 lib/
-  ai/                          generatePlan, generateDocuments, pipeline, client
-  pdf/                         @react-pdf/renderer templates per document
-  validation/                  Zod schemas: brief, plan (+ constraints), documents
-  db.ts, project.ts, constants.ts, format.ts
+  ai/                            plan + document generators, chat prompt, transforms
+  billing/                       plan limits + quota enforcement + usage metering
+  chat/                          message conversion, recency grouping
+  export/                        block model + md/html/txt/docx serializers
+  pdf/                           @react-pdf/renderer templates per document
+  templates/                     single-document template registry
+  validation/                    Zod schemas: brief, plan (+ constraints), documents
+  documents.ts                   Document rows with legacy-column dual-read
+  guard.ts / permissions.ts      Route guards + role -> permission matrix
 components/
-  BriefForm.tsx                The input form (react-hook-form + zod)
-  results/                     Workspace + per-document editable views
-  ui/                          shadcn-style primitives
+  shell/                         Sidebar, command palette, workspace shell
+  chat/                          Chat view, markdown, progress, document cards
+  editor/                        TipTap section editor, AI menu, version history
+  results/                       Per-document editable views
+  templates/  export/  ui/       Gallery, export menu, design-system primitives
 ```
 
 ## Available scripts
