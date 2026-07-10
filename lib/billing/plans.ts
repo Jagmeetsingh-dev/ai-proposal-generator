@@ -1,5 +1,6 @@
-// Plan configuration — pure data, client-safe. Stripe wiring attaches price
-// ids to these keys later; limits are enforced by lib/billing/quota.ts.
+// Plan configuration — pure data, client-safe. Stripe price ids attach to
+// these keys via env (lib/billing/stripe.ts); limits are enforced by
+// lib/billing/quota.ts.
 
 export type PlanKey = "free" | "pro" | "team";
 
@@ -16,7 +17,7 @@ export interface PlanDef {
   key: PlanKey;
   name: string;
   blurb: string;
-  priceMonthly: number | null; // display only until Stripe lands
+  priceMonthly: number | null; // display price; must match the Stripe price
   limits: PlanLimits;
 }
 

@@ -4,8 +4,9 @@ import { prisma } from "@/lib/db";
 import { getAuthContext, requireWorkspace } from "@/lib/auth";
 import { roleCan } from "@/lib/permissions";
 import { PLANS, planFor } from "@/lib/billing/plans";
+import { stripeEnabled } from "@/lib/billing/stripe";
+import { PlanCta } from "./plan-cta";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -45,17 +46,20 @@ export default async function BillingPage() {
 
   const subscription = await prisma.subscription.findUnique({
     where: { organizationId: orgId },
-    select: { planKey: true, status: true },
+    select: { planKey: true, status: true, stripeSubscriptionId: true },
   });
   const current = planFor(subscription?.planKey);
+  const canManage = roleCan(orgRole, "org:manage");
+  const hasStripeSub = Boolean(subscription?.stripeSubscriptionId);
 
   return (
     <main className="mx-auto max-w-5xl px-6 py-8">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Billing</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Your plan and what it includes. Payments arrive soon — everything is
-          free while we build.
+          {stripeEnabled
+            ? "Your plan and what it includes. Upgrades take effect immediately."
+            : "Your plan and what it includes. Payments arrive soon — everything is free while we build."}
         </p>
       </div>
 
@@ -100,15 +104,14 @@ export default async function BillingPage() {
                   </p>
                 ))}
                 <div className="pt-3">
-                  {isCurrent ? (
-                    <Button className="w-full" variant="outline" disabled>
-                      You're on {plan.name}
-                    </Button>
-                  ) : (
-                    <Button className="w-full" disabled>
-                      Upgrade — coming soon
-                    </Button>
-                  )}
+                  <PlanCta
+                    planKey={plan.key}
+                    planName={plan.name}
+                    isCurrent={isCurrent}
+                    canManage={canManage}
+                    billingEnabled={stripeEnabled}
+                    hasStripeSub={hasStripeSub}
+                  />
                 </div>
               </CardContent>
             </Card>
