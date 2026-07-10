@@ -1,8 +1,9 @@
-// App permissions and the Clerk-org-role → permissions mapping.
+// App permissions and the org-role → permissions mapping.
 //
-// Authorization is sourced from Clerk's LIVE session role (see lib/guard.ts and
-// the server pages), never from the local Membership mirror. This module is pure
-// data + helpers, so it is safe to import on both the client and the server.
+// Authorization is sourced from the LIVE Membership row via getSessionContext()
+// (see lib/guard.ts and the server pages), so a role change takes effect on the
+// member's very next request. This module is pure data + helpers, so it is safe
+// to import on both the client and the server.
 
 export const PERMISSIONS = [
   "project:read",
@@ -35,9 +36,8 @@ const MANAGER_PERMISSIONS: readonly Permission[] = [
   "billing:view",
 ];
 
-// Clerk's default roles are `org:admin` and `org:member`. `org:manager` and
-// `org:viewer` are defined here but only become assignable once the matching
-// custom roles are created in the Clerk dashboard — until then they are inert.
+// Roles keep the historical `org:` prefix (pre-cutover Membership rows already
+// use it). All four are assignable from the member-management UI.
 const ROLE_PERMISSIONS: Record<string, readonly Permission[]> = {
   "org:admin": [...MANAGER_PERMISSIONS, "org:manage"],
   "org:manager": MANAGER_PERMISSIONS,

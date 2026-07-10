@@ -47,14 +47,13 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1).optional(),
   GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
 
-  // --- Auth (Clerk): required as of Prompt 0.3 ------------------------------
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().min(1, "is required"),
-  CLERK_SECRET_KEY: z.string().min(1, "is required"),
-  // Clerk route URLs (optional; Clerk provides sensible defaults).
-  NEXT_PUBLIC_CLERK_SIGN_IN_URL: z.string().optional(),
-  NEXT_PUBLIC_CLERK_SIGN_UP_URL: z.string().optional(),
-  NEXT_PUBLIC_CLERK_SIGN_IN_FALLBACK_REDIRECT_URL: z.string().optional(),
-  NEXT_PUBLIC_CLERK_SIGN_UP_FALLBACK_REDIRECT_URL: z.string().optional(),
+  // --- Billing (Stripe) — optional -------------------------------------------
+  // Without keys, plans render display-only and upgrade buttons are disabled
+  // (same pattern as the Resend fallback). All four are needed for live billing.
+  STRIPE_SECRET_KEY: z.string().min(1).optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),
+  STRIPE_PRICE_PRO_MONTHLY: z.string().min(1).optional(),
+  STRIPE_PRICE_TEAM_MONTHLY: z.string().min(1).optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
