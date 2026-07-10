@@ -44,15 +44,7 @@ export async function getProject(id: string): Promise<LoadedProject | null> {
   });
   if (!p) return null;
 
-  // Dual-read: Document rows win; legacy JSON columns are the fallback for
-  // projects created before the workspace migration.
-  const docs = await getPipelineDocs({
-    id: p.id,
-    proposal: asJson<ProposalDoc>(p.proposal),
-    sow: asJson<SowDoc>(p.sow),
-    contract: asJson<ContractDoc>(p.contract),
-    invoice: asJson<InvoiceDoc>(p.invoice),
-  });
+  const docs = await getPipelineDocs(p.id);
 
   return {
     id: p.id,

@@ -30,14 +30,6 @@ vi.mock("@/lib/db", () => ({
 
 import { getPipelineDocs, upsertPipelineDoc } from "@/lib/documents";
 
-const legacyProject = {
-  id: "p1",
-  proposal: { title: "Legacy proposal", sections: [] },
-  sow: null,
-  contract: null,
-  invoice: null,
-};
-
 beforeEach(() => {
   mocks.findMany.mockReset();
   mocks.findFirst.mockReset();
@@ -47,27 +39,21 @@ beforeEach(() => {
   mocks.versionCreate.mockReset();
 });
 
-describe("getPipelineDocs (dual-read)", () => {
-  it("prefers a Document row over the legacy column", async () => {
+describe("getPipelineDocs", () => {
+  it("returns the Document row for each docType", async () => {
     mocks.findMany.mockResolvedValue([
       { docType: "proposal", content: { title: "Row proposal", sections: [] } },
     ]);
 
-    const docs = await getPipelineDocs(legacyProject);
+    const docs = await getPipelineDocs("p1");
     expect(docs.proposal?.title).toBe("Row proposal");
   });
 
-  it("falls back to the legacy column when no row exists", async () => {
+  it("returns null for docTypes without a row", async () => {
     mocks.findMany.mockResolvedValue([]);
 
-    const docs = await getPipelineDocs(legacyProject);
-    expect(docs.proposal?.title).toBe("Legacy proposal");
-  });
-
-  it("returns null when neither a row nor a legacy column exists", async () => {
-    mocks.findMany.mockResolvedValue([]);
-
-    const docs = await getPipelineDocs(legacyProject);
+    const docs = await getPipelineDocs("p1");
+    expect(docs.proposal).toBeNull();
     expect(docs.sow).toBeNull();
     expect(docs.contract).toBeNull();
     expect(docs.invoice).toBeNull();
@@ -80,7 +66,7 @@ describe("getPipelineDocs (dual-read)", () => {
       { docType: "sow", content: { title: "New sow" } },
     ]);
 
-    const docs = await getPipelineDocs(legacyProject);
+    const docs = await getPipelineDocs("p1");
     expect(docs.sow?.title).toBe("New sow");
   });
 });

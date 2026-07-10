@@ -39,15 +39,6 @@ model Project {
   // --- Canonical generated plan (native JSON) — single source of truth ------
   plan Json?
 
-  // --- Legacy generated documents (frozen fallback) --------------------------
-  // Documents now live in the Document table; these columns are kept only so
-  // pre-migration projects keep reading until the backfill completes. They are
-  // never written for new projects and will be dropped after cutover.
-  proposal Json?
-  sow      Json?
-  contract Json?
-  invoice  Json?
-
   status String @default("draft") // draft | generating | generated | finalized
 
   chats     Chat[]
@@ -173,7 +164,7 @@ model Chat {
 
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id])
-  createdById    String // Clerk user id
+  createdById    String // User id
 
   projectId String?
   project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
@@ -295,7 +286,7 @@ model Export {
   @@index([organizationId, createdAt])
 }
 
-// --- Monetization (architecture-ready; Stripe wired later) --------------------
+// --- Monetization (Stripe-backed; see lib/billing/stripe.ts) ------------------
 model Subscription {
   id        String   @id @default(cuid())
   createdAt DateTime @default(now())

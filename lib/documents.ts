@@ -1,16 +1,5 @@
-// Document access layer — the compatibility linchpin of the workspace
-// migration.
-//
-// Documents now live as first-class `Document` rows. Projects created before
-// the migration still hold their documents in the legacy Project JSON columns
-// (proposal/sow/contract/invoice), which are frozen as a read fallback until
-// the backfill completes (scripts/backfill-documents.ts) and the columns are
-// dropped at cutover.
-//
-// - Reads go through `getPipelineDocs`: Document rows win; a legacy column is
-//   only consulted when no row exists for that docType.
-// - Writes go through `upsertPipelineDoc`: always to a Document row (lazy
-//   migration on first edit). Legacy columns are never written again.
+// Document access layer. Documents live as first-class `Document` rows:
+// reads go through `getPipelineDocs`, writes through `upsertPipelineDoc`.
 
 import { prisma, asJson, toJson } from "@/lib/db";
 import { DOC_TYPES, type DocType } from "@/lib/constants";
@@ -28,19 +17,9 @@ export interface PipelineDocs {
   invoice: InvoiceDoc | null;
 }
 
-interface LegacyDocColumns {
-  id: string;
-  proposal: unknown;
-  sow: unknown;
-  contract: unknown;
-  invoice: unknown;
-}
-
-export async function getPipelineDocs(
-  project: LegacyDocColumns
-): Promise<PipelineDocs> {
+export async function getPipelineDocs(projectId: string): Promise<PipelineDocs> {
   const rows = await prisma.document.findMany({
-    where: { projectId: project.id, docType: { in: [...DOC_TYPES] } },
+    where: { projectId, docType: { in: [...DOC_TYPES] } },
     orderBy: { updatedAt: "asc" },
   });
 
@@ -50,8 +29,7 @@ export async function getPipelineDocs(
 
   const pick = <T>(docType: DocType): T | null => {
     const row = byType.get(docType);
-    if (row) return asJson<T>(row.content);
-    return (project[docType] as T | null | undefined) ?? null;
+    return row ? asJson<T>(row.content) : null;
   };
 
   return {
